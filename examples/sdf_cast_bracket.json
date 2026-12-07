@@ -1,0 +1,42 @@
+{
+  "asset_id": "sdf_cast_bracket_v10",
+  "units": "mm",
+  "coordinate_system": "right_handed_z_up",
+  "material_preset": "cast_iron",
+  "ops": [
+    {
+      "op": "SdfField",
+      "id": "cast_body",
+      "bounds_min": [-65.0, -45.0, -35.0],
+      "bounds_max": [65.0, 45.0, 65.0],
+      "resolution": 56,
+      "material": "cast_iron",
+      "field": {
+        "node": "SmoothSubtract",
+        "radius": 4.0,
+        "a": {
+          "node": "SmoothUnion",
+          "radius": 10.0,
+          "a": {
+            "node": "Box",
+            "center": [0.0, 0.0, -12.0],
+            "size": [110.0, 72.0, 18.0],
+            "radius": 4.0
+          },
+          "b": {
+            "node": "Cylinder",
+            "center": [0.0, 0.0, 22.0],
+            "radius": 28.0,
+            "height": 64.0
+          }
+        },
+        "b": {
+          "node": "Cylinder",
+          "center": [0.0, 0.0, 22.0],
+          "radius": 15.0,
+          "height": 95.0
+        }
+      }
+    }
+  ]
+}

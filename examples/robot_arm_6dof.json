@@ -1,0 +1,136 @@
+{
+  "asset_id": "industrial_robot_6dof",
+  "units": "mm",
+  "coordinate_system": "right_handed_z_up",
+  "material_preset": "car_paint_clearcoat",
+  "explode_factor": 0.0,
+  "ops": [
+    {
+      "type": "Cylinder",
+      "id": "base_pedestal",
+      "radius": 110,
+      "height": 70,
+      "segments": 32,
+      "center": [0, 0, 35],
+      "material": "dark_carbon",
+      "color": [48, 54, 62]
+    },
+    {
+      "type": "PolarHolePattern",
+      "target_id": "base_pedestal",
+      "count": 6,
+      "bolt_circle_radius": 90,
+      "hole_radius": 8,
+      "height": 70,
+      "hole_segments": 8
+    },
+    {
+      "type": "RoundedBox",
+      "id": "waist_turret",
+      "size": [140, 120, 95],
+      "fillet_radius": 12,
+      "bevel_segments": 2,
+      "center": [0, 0, 47.5],
+      "material": "car_paint_clearcoat",
+      "color": [235, 118, 26]
+    },
+    {
+      "type": "Loft",
+      "id": "lower_arm_link",
+      "radial_segments": 20,
+      "material": "car_paint_clearcoat",
+      "color": [242, 128, 32],
+      "sections": [
+        {"shape": "SuperEllipse", "center": [0, 0, 0], "rx": 46, "ry": 36, "exponent": 3.0, "axis": "Z"},
+        {"shape": "SuperEllipse", "center": [0, 0, 260], "rx": 36, "ry": 28, "exponent": 3.0, "axis": "Z"}
+      ]
+    },
+    {
+      "type": "Cylinder",
+      "id": "joint_drum",
+      "radius": 44,
+      "height": 86,
+      "segments": 24,
+      "center": [0, 0, 0],
+      "material": "anodized_aluminum",
+      "color": [196, 204, 212]
+    },
+    {
+      "type": "Loft",
+      "id": "forearm_link",
+      "radial_segments": 18,
+      "material": "car_paint_clearcoat",
+      "color": [238, 122, 28],
+      "sections": [
+        {"shape": "SuperEllipse", "center": [0, 0, 0], "rx": 34, "ry": 28, "exponent": 3.0, "axis": "X"},
+        {"shape": "SuperEllipse", "center": [230, 0, 0], "rx": 24, "ry": 22, "exponent": 2.8, "axis": "X"}
+      ]
+    },
+    {
+      "type": "RoundedBox",
+      "id": "gripper_finger",
+      "size": [58, 14, 22],
+      "fillet_radius": 3,
+      "bevel_segments": 2,
+      "center": [29, 0, 0],
+      "material": "chrome",
+      "color": [216, 222, 228]
+    }
+  ],
+  "assembly": [
+    {
+      "id": "node_base",
+      "part_id": "base_pedestal",
+      "translation": [0, 0, 0],
+      "explode_dir": [0, 0, -40]
+    },
+    {
+      "id": "joint_waist",
+      "parent_id": "node_base",
+      "part_id": "waist_turret",
+      "translation": [0, 0, 70],
+      "joint": {"kind": "Revolute", "axis": "Z", "pivot": [0, 0, 0], "angle_deg": 20.0, "limits_deg": [-180.0, 180.0]},
+      "explode_dir": [0, 0, 45]
+    },
+    {
+      "id": "joint_shoulder",
+      "parent_id": "joint_waist",
+      "part_id": "lower_arm_link",
+      "translation": [0, 0, 95],
+      "joint": {"kind": "Revolute", "axis": "Y", "pivot": [0, 0, 0], "angle_deg": 18.0, "limits_deg": [-90.0, 90.0]},
+      "explode_dir": [0, 0, 70]
+    },
+    {
+      "id": "node_elbow_drum",
+      "parent_id": "joint_shoulder",
+      "part_id": "joint_drum",
+      "translation": [0, 0, 260],
+      "rotation_deg": [90, 0, 0],
+      "explode_dir": [0, 50, 0]
+    },
+    {
+      "id": "joint_elbow",
+      "parent_id": "joint_shoulder",
+      "part_id": "forearm_link",
+      "translation": [0, 0, 260],
+      "joint": {"kind": "Revolute", "axis": "Y", "pivot": [0, 0, 0], "angle_deg": -22.0, "limits_deg": [-120.0, 120.0]},
+      "explode_dir": [65, 0, 40]
+    },
+    {
+      "id": "joint_gripper_left",
+      "parent_id": "joint_elbow",
+      "part_id": "gripper_finger",
+      "translation": [230, 22, 0],
+      "joint": {"kind": "Prismatic", "axis": "Y", "travel": 6.0, "limits": [0.0, 35.0]},
+      "explode_dir": [50, 35, 0]
+    },
+    {
+      "id": "joint_gripper_right",
+      "parent_id": "joint_elbow",
+      "part_id": "gripper_finger",
+      "translation": [230, -22, 0],
+      "joint": {"kind": "Prismatic", "axis": "Y", "travel": -6.0, "limits": [-35.0, 0.0]},
+      "explode_dir": [50, -35, 0]
+    }
+  ]
+}

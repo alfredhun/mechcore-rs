@@ -1,0 +1,70 @@
+{
+  "asset_id": "japanese_maple_bonsai",
+  "units": "mm",
+  "coordinate_system": "right_handed_z_up",
+  "material_preset": "bonsai_organic",
+  "ops": [
+    {
+      "type": "SplineTubeSweep",
+      "id": "trunk",
+      "control_points": [[0,0,0],[8,-4,35],[-12,10,75],[6,16,115],[-4,8,150]],
+      "radii": [14.0,10.5,7.8,5.2,2.8],
+      "radial_segments": 8,
+      "subdivisions": 6,
+      "color": [104,76,54]
+    },
+    {
+      "type": "SplineTubeSweep",
+      "id": "branch_left",
+      "control_points": [[-8,7,68],[-34,18,86],[-62,22,94],[-84,16,102]],
+      "radii": [5.5,3.8,2.4,1.1],
+      "radial_segments": 6,
+      "subdivisions": 4,
+      "color": [112,84,60]
+    },
+    {
+      "type": "SplineTubeSweep",
+      "id": "branch_right",
+      "control_points": [[4,12,96],[32,-6,112],[60,-18,120],[82,-12,126]],
+      "radii": [4.6,3.2,2.0,1.0],
+      "radial_segments": 6,
+      "subdivisions": 4,
+      "color": [114,86,62]
+    },
+    {
+      "type": "SplineTubeSweep",
+      "id": "branch_crown",
+      "control_points": [[-4,8,142],[-18,-14,164],[6,-22,182],[24,-8,194]],
+      "radii": [3.2,2.2,1.5,0.8],
+      "radial_segments": 6,
+      "subdivisions": 4,
+      "color": [118,90,65]
+    },
+    {
+      "type": "BotanicalLeafPrototype",
+      "id": "maple_leaf",
+      "length": 14.0,
+      "width": 9.5,
+      "serration_freq": 6.0,
+      "fold_angle_deg": 24.0,
+      "curl_deg": 18.0,
+      "length_segments": 6,
+      "color": [168,54,42]
+    },
+    {
+      "type": "InstancedScatter",
+      "prototype_id": "maple_leaf",
+      "procedural": {
+        "count": 2000,
+        "seed": 42026,
+        "branch_ids": ["branch_left","branch_right","branch_crown","trunk"],
+        "t_min": 0.35,
+        "t_max": 1.0,
+        "radial_offset": 14.0,
+        "scale_range": [0.72,1.28],
+        "base_color": [174,58,44],
+        "color_jitter": 22
+      }
+    }
+  ]
+}

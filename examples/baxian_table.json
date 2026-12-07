@@ -1,0 +1,147 @@
+{
+  "asset_id": "baxian_square_dining_table",
+  "units": "mm",
+  "coordinate_system": "right_handed_z_up",
+  "material_preset": "wood_bark",
+  "strict_topology": false,
+  "ops": [
+    {
+      "type": "RoundedBox",
+      "id": "tabletop",
+      "size": [1200, 1200, 60],
+      "fillet_radius": 12,
+      "bevel_segments": 3,
+      "center": [0, 0, 770],
+      "color": [148, 98, 60],
+      "material": "wood_bark"
+    },
+    {
+      "type": "Box",
+      "id": "apron_front",
+      "size": [1080, 45, 110],
+      "center": [0, 555, 685],
+      "color": [112, 72, 46],
+      "material": "wood_bark"
+    },
+    {
+      "type": "Box",
+      "id": "apron_back",
+      "size": [1080, 45, 110],
+      "center": [0, -555, 685],
+      "color": [112, 72, 46],
+      "material": "wood_bark"
+    },
+    {
+      "type": "Box",
+      "id": "apron_left",
+      "size": [45, 1080, 110],
+      "center": [555, 0, 685],
+      "color": [112, 72, 46],
+      "material": "wood_bark"
+    },
+    {
+      "type": "Box",
+      "id": "apron_right",
+      "size": [45, 1080, 110],
+      "center": [-555, 0, 685],
+      "color": [112, 72, 46],
+      "material": "wood_bark"
+    },
+    {
+      "type": "Box",
+      "id": "leg_front_left",
+      "size": [80, 80, 740],
+      "center": [480, 480, 370],
+      "color": [94, 60, 40],
+      "material": "wood_bark"
+    },
+    {
+      "type": "Box",
+      "id": "leg_front_right",
+      "size": [80, 80, 740],
+      "center": [-480, 480, 370],
+      "color": [94, 60, 40],
+      "material": "wood_bark"
+    },
+    {
+      "type": "Box",
+      "id": "leg_back_left",
+      "size": [80, 80, 740],
+      "center": [480, -480, 370],
+      "color": [94, 60, 40],
+      "material": "wood_bark"
+    },
+    {
+      "type": "Box",
+      "id": "leg_back_right",
+      "size": [80, 80, 740],
+      "center": [-480, -480, 370],
+      "color": [94, 60, 40],
+      "material": "wood_bark"
+    },
+    {
+      "type": "Box",
+      "id": "stretcher_front",
+      "size": [960, 45, 45],
+      "center": [0, 480, 170],
+      "color": [104, 67, 43],
+      "material": "wood_bark"
+    },
+    {
+      "type": "Box",
+      "id": "stretcher_back",
+      "size": [960, 45, 45],
+      "center": [0, -480, 170],
+      "color": [104, 67, 43],
+      "material": "wood_bark"
+    },
+    {
+      "type": "Box",
+      "id": "stretcher_left",
+      "size": [45, 960, 45],
+      "center": [480, 0, 170],
+      "color": [104, 67, 43],
+      "material": "wood_bark"
+    },
+    {
+      "type": "Box",
+      "id": "stretcher_right",
+      "size": [45, 960, 45],
+      "center": [-480, 0, 170],
+      "color": [104, 67, 43],
+      "material": "wood_bark"
+    },
+    {
+      "type": "Box",
+      "id": "foot_front_left",
+      "size": [92, 92, 18],
+      "center": [480, 480, 9],
+      "color": [78, 50, 34],
+      "material": "wood_bark"
+    },
+    {
+      "type": "Box",
+      "id": "foot_front_right",
+      "size": [92, 92, 18],
+      "center": [-480, 480, 9],
+      "color": [78, 50, 34],
+      "material": "wood_bark"
+    },
+    {
+      "type": "Box",
+      "id": "foot_back_left",
+      "size": [92, 92, 18],
+      "center": [480, -480, 9],
+      "color": [78, 50, 34],
+      "material": "wood_bark"
+    },
+    {
+      "type": "Box",
+      "id": "foot_back_right",
+      "size": [92, 92, 18],
+      "center": [-480, -480, 9],
+      "color": [78, 50, 34],
+      "material": "wood_bark"
+    }
+  ]
+}

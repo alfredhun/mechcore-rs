@@ -1,0 +1,87 @@
+{
+  "asset_id": "ev_fastback_coupe",
+  "units": "mm",
+  "coordinate_system": "right_handed_z_up",
+  "material_preset": "car_paint_clearcoat",
+  "ops": [
+    {
+      "type": "Loft",
+      "id": "lower_body",
+      "radial_segments": 24,
+      "material": "car_paint_clearcoat",
+      "color": [28, 92, 188],
+      "sections": [
+        {"shape": "SuperEllipse", "center": [2260, 0, 390], "rx": 780, "ry": 210, "exponent": 3.2, "axis": "X"},
+        {"shape": "SuperEllipse", "center": [1950, 0, 470], "rx": 930, "ry": 290, "exponent": 3.8, "axis": "X"},
+        {"shape": "SuperEllipse", "center": [950, 0, 520], "rx": 960, "ry": 340, "exponent": 4.2, "axis": "X"},
+        {"shape": "SuperEllipse", "center": [-1100, 0, 540], "rx": 970, "ry": 350, "exponent": 4.2, "axis": "X"},
+        {"shape": "SuperEllipse", "center": [-2050, 0, 580], "rx": 920, "ry": 330, "exponent": 3.6, "axis": "X"},
+        {"shape": "SuperEllipse", "center": [-2240, 0, 590], "rx": 800, "ry": 250, "exponent": 3.2, "axis": "X"}
+      ]
+    },
+    {
+      "type": "Loft",
+      "id": "glass_greenhouse",
+      "radial_segments": 20,
+      "material": "tinted_glass",
+      "color": [20, 28, 38],
+      "sections": [
+        {"shape": "SuperEllipse", "center": [920, 0, 840], "rx": 760, "ry": 45, "exponent": 3.4, "axis": "X"},
+        {"shape": "SuperEllipse", "center": [350, 0, 1180], "rx": 650, "ry": 240, "exponent": 3.2, "axis": "X"},
+        {"shape": "SuperEllipse", "center": [-520, 0, 1175], "rx": 640, "ry": 235, "exponent": 3.2, "axis": "X"},
+        {"shape": "SuperEllipse", "center": [-1680, 0, 880], "rx": 710, "ry": 65, "exponent": 3.4, "axis": "X"}
+      ]
+    },
+    {
+      "type": "Revolve",
+      "id": "wheel_fl_tire",
+      "axis": "Y",
+      "segments": 24,
+      "center": [1380, 845, 345],
+      "material": "matte_rubber",
+      "color": [34, 36, 40],
+      "profile": [[225, -125], [345, -115], [345, 115], [225, 125]]
+    },
+    {
+      "type": "Revolve",
+      "id": "wheel_fl_rim",
+      "axis": "Y",
+      "segments": 20,
+      "center": [1380, 845, 345],
+      "material": "chrome",
+      "color": [224, 228, 234],
+      "profile": [[45, -90], [228, -95], [228, 108], [60, 102]]
+    },
+    {"type": "LinearArray", "id": "tires_left", "source_id": "wheel_fl_tire", "count": 2, "step": [-2760, 0, 0]},
+    {"type": "LinearArray", "id": "rims_left", "source_id": "wheel_fl_rim", "count": 2, "step": [-2760, 0, 0]},
+    {"type": "Mirror", "id": "wheel_fr_tire", "source_id": "wheel_fl_tire", "plane": "XZ"},
+    {"type": "Mirror", "id": "wheel_rr_tire", "source_id": "tires_left_1", "plane": "XZ"},
+    {"type": "Mirror", "id": "wheel_fr_rim", "source_id": "wheel_fl_rim", "plane": "XZ"},
+    {"type": "Mirror", "id": "wheel_rr_rim", "source_id": "rims_left_1", "plane": "XZ"},
+    {
+      "type": "Extrude",
+      "id": "rear_spoiler",
+      "height": 28,
+      "center": [-2080, 0, 915],
+      "material": "dark_carbon",
+      "color": [46, 50, 56],
+      "polygon": [[-110, -760], [95, -720], [95, 720], [-110, 760]]
+    },
+    {
+      "type": "Box",
+      "id": "headlight_bar",
+      "size": [48, 1460, 46],
+      "center": [2250, 0, 540],
+      "material": "emissive_led",
+      "color": [245, 250, 255]
+    },
+    {
+      "type": "Box",
+      "id": "taillight_bar",
+      "size": [44, 1520, 42],
+      "center": [-2235, 0, 690],
+      "material": "emissive_led",
+      "color": [255, 36, 36]
+    }
+  ]
+}

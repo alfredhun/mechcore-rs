@@ -1,0 +1,11 @@
+{
+  "name": "mechcore-rs",
+  "displayName": "MechCore-RS",
+  "version": "1.1.0",
+  "description": "Pure-Rust zero-texture all-category industrial 3D geometry compiler with interactive HTML export, image-to-code, STEP/STL/OBJ CAD-to-code, SDF Dual Contouring, and GLB/STL export.",
+  "suggestedPrompts": [
+    "Instantiate a DN50 pipe flange using MechCore-RS and export an interactive HTML preview",
+    "Convert a photo into editable MechCore-RS 3D geometry code",
+    "Validate and inspect a MechCore-RS feature tree JSON for collisions and mass properties"
+  ]
+}

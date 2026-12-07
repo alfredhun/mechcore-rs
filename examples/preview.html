@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MechCore-RS v0.8 · Industrial Zero-Texture WASM Preview</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0d1117;
+      color: #e6edf3;
+      overflow: hidden;
+      height: 100vh;
+    }
+    #viewport { width: 100vw; height: 100vh; display: block; }
+    #hud {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      width: 340px;
+      background: rgba(13, 17, 23, 0.88);
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      padding: 14px 16px;
+      backdrop-filter: blur(8px);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    #hud h1 { font-size: 15px; font-weight: 600; margin-bottom: 6px; color: #58a6ff; }
+    .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 10px 0; }
+    button {
+      padding: 7px 10px;
+      border-radius: 6px;
+      border: 1px solid #30363d;
+      background: #21262d;
+      color: #e6edf3;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    button:hover { background: #30363d; }
+    button.active { background: #1f6feb; border-color: #388bfd; }
+    .btn-stl { width: 100%; margin-top: 6px; background: #238636; border-color: #2ea043; }
+    .btn-stl:hover { background: #2ea043; }
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 12px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #21262d;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+    }
+    .label { color: #8b949e; }
+    .val { text-align: right; color: #7ee787; }
+    #status { margin-top: 8px; color: #f0883e; font-size: 12px; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="viewport"></canvas>
+  <div id="hud">
+    <h1>MechCore-RS v0.8 · 工业零贴图引擎</h1>
+    <div style="color:#8b949e;font-size:12px;">
+      纯 Rust 放样/旋转/镜像 + 16种零贴图工业材质（UV = 0）
+    </div>
+    <div class="btn-grid">
+      <button id="btn-ev" class="active">EV 电动轿跑</button>
+      <button id="btn-jet">喷气客机</button>
+      <button id="btn-flange">DN50 法兰盘</button>
+      <button id="btn-robot">6轴机械臂(装配)</button>
+    </div>
+    <div style="margin:6px 0;font-size:12px;">
+      <label>爆炸视图系数: <span id="lbl-explode">0.0</span></label>
+      <input id="rng-explode" type="range" min="0" max="1.5" step="0.05" value="0" style="width:100%;" />
+    </div>
+    <div class="btn-grid" style="margin-top:6px;"><button id="btn-stl" class="btn-stl" style="margin:0;">导出 STL</button><button id="btn-glb" class="btn-stl" style="margin:0;background:#8957e5;border-color:#a371f7;">导出 GLB</button></div>
+    <div class="stats">
+      <span class="label">编译耗时</span><span class="val" id="st-time">--</span>
+      <span class="label">MCB 体积</span><span class="val" id="st-mcb">--</span>
+      <span class="label">顶点数</span><span class="val" id="st-verts">--</span>
+      <span class="label">三角面数</span><span class="val" id="st-tris">--</span>
+      <span class="label">GPU 实例数</span><span class="val" id="st-inst">--</span>
+      <span class="label">UV 通道</span><span class="val" id="st-uv">0</span>
+    </div>
+    <div id="status">正在初始化 WASM...</div>
+  </div>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import initWasm, { compile_json_to_buffers, compile_assembly_with_pose, compile_json_to_stl, compile_json_to_glb } from "./pkg/mechcore_wasm.js";
+
+    // Zero-Texture Multi-Material Procedural Shader (0=steel, 1=clearcoat, 2=glass, 3=rubber, 4=alu, 5=chrome, 6=carbon, 7=emissive)
+    function createProceduralMaterial(isInstanced) {
+      return new THREE.ShaderMaterial({
+        uniforms: {
+          uLightDir1: { value: new THREE.Vector3(0.55, 0.45, 0.85).normalize() },
+          uLightDir2: { value: new THREE.Vector3(-0.7, -0.45, 0.4).normalize() },
+        },
+        vertexShader: `
+          attribute vec3 aColor;
+          attribute float aCurvature;
+          attribute float aMatId;
+          varying vec3 vNormal;
+          varying vec3 vViewPos;
+          varying vec3 vColor;
+          varying float vCurvature;
+          varying float vMatId;
+
+          void main() {
+            vCurvature = aCurvature;
+            vMatId = aMatId;
+            #ifdef USE_INSTANCING
+              mat4 mv = modelViewMatrix * instanceMatrix;
+              vec4 mvPos = mv * vec4(position, 1.0);
+              vNormal = normalize(mat3(mv) * normal);
+              #ifdef USE_INSTANCING_COLOR
+                vColor = instanceColor;
+              #else
+                vColor = aColor;
+              #endif
+            #else
+              vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+              vNormal = normalize(normalMatrix * normal);
+              vColor = aColor;
+            #endif
+            vViewPos = -mvPos.xyz;
+            gl_Position = projectionMatrix * mvPos;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uLightDir1;
+          uniform vec3 uLightDir2;
+          varying vec3 vNormal;
+          varying vec3 vViewPos;
+          varying vec3 vColor;
+          varying float vCurvature;
+          varying float vMatId;
+
+          void main() {
+            vec3 N = normalize(vNormal);
+            if (!gl_FrontFacing) N = -N;
+            vec3 V = normalize(vViewPos);
+            int mid = int(vMatId + 0.5);
+
+            // Emissive LED (headlights, taillights, aircraft nav lights)
+            if (mid == 7) {
+              gl_FragColor = vec4(vColor * 1.35, 1.0);
+              return;
+            }
+
+            float specPow = 48.0;
+            float specK = 0.55;
+            float wearK = 0.42;
+            float fresK = 0.18;
+            if (mid == 1) { specPow = 96.0; specK = 0.85; wearK = 0.22; fresK = 0.38; }      // car_paint_clearcoat
+            else if (mid == 2) { specPow = 128.0; specK = 0.95; wearK = 0.08; fresK = 0.52; } // tinted_glass
+            else if (mid == 3) { specPow = 8.0; specK = 0.06; wearK = 0.06; fresK = 0.04; }   // matte_rubber
+            else if (mid == 4) { specPow = 60.0; specK = 0.65; wearK = 0.35; fresK = 0.22; }  // anodized_aluminum
+            else if (mid == 5) { specPow = 128.0; specK = 1.00; wearK = 0.18; fresK = 0.45; } // chrome
+            else if (mid == 6) { specPow = 28.0; specK = 0.24; wearK = 0.28; fresK = 0.12; }  // dark_carbon
+            else if (mid == 8) { specPow = 72.0; specK = 0.78; wearK = 0.30; fresK = 0.25; }  // copper
+            else if (mid == 9) { specPow = 68.0; specK = 0.74; wearK = 0.30; fresK = 0.22; }  // brass
+            else if (mid == 10) { specPow = 52.0; specK = 0.58; wearK = 0.34; fresK = 0.20; } // titanium
+            else if (mid == 11) { specPow = 22.0; specK = 0.22; wearK = 0.10; fresK = 0.10; } // abs_plastic
+            else if (mid == 12) { specPow = 14.0; specK = 0.15; wearK = 0.40; fresK = 0.08; } // cast_iron
+            else if (mid == 13) { specPow = 110.0; specK = 0.88; wearK = 0.08; fresK = 0.34; }// ceramic
+            else if (mid == 14) { specPow = 36.0; specK = 0.34; wearK = 0.14; fresK = 0.16; } // pcb_green
+            else if (mid == 15) { specPow = 88.0; specK = 0.76; wearK = 0.26; fresK = 0.30; } // safety_yellow
+
+            float diff1 = max(dot(N, uLightDir1), 0.0);
+            float diff2 = max(dot(N, uLightDir2), 0.0) * 0.40;
+            vec3 H = normalize(uLightDir1 + V);
+            float spec = pow(max(dot(N, H), 0.0), specPow) * specK;
+            float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0) * fresK;
+
+            float edgeWear = smoothstep(0.45, 0.92, vCurvature);
+            vec3 baseCol = mix(vColor, vec3(0.95, 0.97, 1.0), edgeWear * wearK);
+            vec3 lit = baseCol * (0.24 + diff1 * 0.80 + diff2) + vec3(spec + fresnel);
+            gl_FragColor = vec4(lit, 1.0);
+          }
+        `,
+        side: isInstanced ? THREE.DoubleSide : THREE.FrontSide,
+      });
+    }
+
+    const canvas = document.getElementById("viewport");
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0d1117);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1.0, 20000);
+    camera.up.set(0, 0, 1);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    const grid = new THREE.GridHelper(6000, 30, 0x30363d, 0x1c2128);
+    grid.rotation.x = Math.PI / 2;
+    scene.add(grid);
+
+    const assetGroup = new THREE.Group();
+    scene.add(assetGroup);
+
+    const statusEl = document.getElementById("status");
+    let currentJsonText = "";
+    let currentAssetId = "model";
+
+    function clearAsset() {
+      while (assetGroup.children.length > 0) {
+        const child = assetGroup.children.pop();
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) child.material.dispose();
+      }
+    }
+
+    async function loadAndCompile(jsonFile) {
+      try {
+        statusEl.textContent = `加载 ${jsonFile} ...`;
+        const res = await fetch(`./${jsonFile}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status} loading ${jsonFile}`);
+        currentJsonText = await res.text();
+
+        const t0 = performance.now();
+        const ef = parseFloat(document.getElementById("rng-explode").value) || 0.0;
+        const compiled = ef > 0.001 ? compile_assembly_with_pose(currentJsonText, "{}", ef) : compile_json_to_buffers(currentJsonText);
+        const dt = performance.now() - t0;
+
+        clearAsset();
+        currentAssetId = compiled.asset_id;
+
+        const positions = compiled.positions();
+        const normals = compiled.normals();
+        const colors = compiled.colors();
+        const curvatures = compiled.curvatures();
+        const matIds = compiled.material_ids();
+        const indices = compiled.indices();
+        const staticIdxCount = compiled.static_index_count;
+        const slices = compiled.prototype_slices();
+        const instCount = compiled.instance_count;
+
+        if (staticIdxCount > 0) {
+          const staticGeo = new THREE.BufferGeometry();
+          staticGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+          staticGeo.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+          staticGeo.setAttribute("aColor", new THREE.BufferAttribute(colors, 3));
+          staticGeo.setAttribute("aCurvature", new THREE.BufferAttribute(curvatures, 1));
+          staticGeo.setAttribute("aMatId", new THREE.BufferAttribute(matIds, 1));
+          staticGeo.setIndex(new THREE.BufferAttribute(indices.subarray(0, staticIdxCount), 1));
+          assetGroup.add(new THREE.Mesh(staticGeo, createProceduralMaterial(false)));
+        }
+
+        if (instCount > 0 && slices.length >= 4) {
+          const [vOff, vCnt, iOff, iCnt] = [slices[0], slices[1], slices[2], slices[3]];
+          const protoGeo = new THREE.BufferGeometry();
+          protoGeo.setAttribute("position", new THREE.BufferAttribute(positions.subarray(vOff * 3, (vOff + vCnt) * 3), 3));
+          protoGeo.setAttribute("normal", new THREE.BufferAttribute(normals.subarray(vOff * 3, (vOff + vCnt) * 3), 3));
+          protoGeo.setAttribute("aColor", new THREE.BufferAttribute(colors.subarray(vOff * 3, (vOff + vCnt) * 3), 3));
+          protoGeo.setAttribute("aCurvature", new THREE.BufferAttribute(curvatures.subarray(vOff, vOff + vCnt), 1));
+          protoGeo.setAttribute("aMatId", new THREE.BufferAttribute(matIds.subarray(vOff, vOff + vCnt), 1));
+          const localIdx = new Uint32Array(iCnt);
+          for (let k = 0; k < iCnt; k++) localIdx[k] = indices[iOff + k] - vOff;
+          protoGeo.setIndex(new THREE.BufferAttribute(localIdx, 1));
+
+          const instMesh = new THREE.InstancedMesh(protoGeo, createProceduralMaterial(true), instCount);
+          const mats = compiled.instance_matrices();
+          const cols = compiled.instance_colors();
+          const m4 = new THREE.Matrix4();
+          const c3 = new THREE.Color();
+          for (let i = 0; i < instCount; i++) {
+            m4.fromArray(mats, i * 16);
+            instMesh.setMatrixAt(i, m4);
+            c3.setRGB(cols[i * 3], cols[i * 3 + 1], cols[i * 3 + 2]);
+            instMesh.setColorAt(i, c3);
+          }
+          instMesh.instanceMatrix.needsUpdate = true;
+          if (instMesh.instanceColor) instMesh.instanceColor.needsUpdate = true;
+          assetGroup.add(instMesh);
+        }
+
+        const box = new THREE.Box3().setFromObject(assetGroup);
+        const center = box.getCenter(new THREE.Vector3());
+        const size = box.getSize(new THREE.Vector3()).length();
+        controls.target.copy(center);
+        camera.position.copy(center).add(new THREE.Vector3(size * 0.72, -size * 0.85, size * 0.45));
+        controls.update();
+
+        document.getElementById("st-time").textContent = `${dt.toFixed(2)} ms`;
+        document.getElementById("st-mcb").textContent = `${(compiled.mcb_byte_length / 1024).toFixed(2)} KB`;
+        document.getElementById("st-verts").textContent = compiled.vertex_count.toLocaleString();
+        document.getElementById("st-tris").textContent = compiled.triangle_count.toLocaleString();
+        document.getElementById("st-inst").textContent = instCount.toLocaleString();
+        document.getElementById("st-uv").textContent = `${compiled.uv_channel_count}`;
+        statusEl.textContent = `已渲染: ${compiled.asset_id}`;
+        compiled.free();
+      } catch (err) {
+        statusEl.textContent = `错误: ${err.message || err}`;
+        console.error(err);
+      }
+    }
+
+    const buttons = [
+      ["btn-ev", "ev_coupe.json"],
+      ["btn-jet", "jetliner_a320.json"],
+      ["btn-flange", "flange_dn50.json"],
+      ["btn-robot", "robot_arm_6dof.json"],
+    ];
+    for (const [id, file] of buttons) {
+      document.getElementById(id).addEventListener("click", (e) => {
+        for (const [oid] of buttons) document.getElementById(oid).classList.remove("active");
+        e.currentTarget.classList.add("active");
+        currentFile = file;
+        loadAndCompile(file);
+      });
+    }
+
+    let currentFile = "robot_arm_6dof.json";
+    document.getElementById("rng-explode").addEventListener("input", (e) => {
+      document.getElementById("lbl-explode").textContent = parseFloat(e.target.value).toFixed(2);
+      if (currentJsonText) loadAndCompile(currentFile);
+    });
+    document.getElementById("btn-stl").addEventListener("click", () => {
+      if (!currentJsonText) return;
+      const stl = compile_json_to_stl(currentJsonText);
+      const blob = new Blob([stl], { type: "application/octet-stream" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${currentAssetId}.stl`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+    document.getElementById("btn-glb").addEventListener("click", () => {
+      if (!currentJsonText) return;
+      const glb = compile_json_to_glb(currentJsonText);
+      const blob = new Blob([glb], { type: "model/gltf-binary" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${currentAssetId}.glb`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    try {
+      await initWasm();
+      currentFile = "ev_coupe.json";
+      await loadAndCompile("ev_coupe.json");
+      animate();
+    } catch (err) {
+      statusEl.textContent = "未找到 ./pkg/mechcore_wasm.js — 请先运行 wasm-pack build";
+      console.error(err);
+    }
+  </script>
+</body>
+</html>

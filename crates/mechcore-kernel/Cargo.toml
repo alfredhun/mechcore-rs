@@ -1,0 +1,21 @@
+[package]
+name = "mechcore-kernel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["parallel", "image-io"]
+parallel = ["dep:rayon"]
+image-io = ["dep:image"]
+
+[dependencies]
+glam = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+rayon = { workspace = true, optional = true }
+image = { workspace = true, optional = true }
+
+[[test]]
+name = "integration_tests"
+path = "../../tests/integration_tests.rs"

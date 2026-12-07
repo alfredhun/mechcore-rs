@@ -1,0 +1,35 @@
+{
+  "asset_id": "flange_dn50_pn16",
+  "units": "mm",
+  "coordinate_system": "right_handed_z_up",
+  "material_preset": "brushed_steel",
+  "ops": [
+    {
+      "type": "Cylinder",
+      "id": "flange_disc",
+      "radius": 82.5,
+      "height": 18.0,
+      "segments": 48,
+      "center": [0.0, 0.0, 9.0]
+    },
+    {
+      "type": "PolarHolePattern",
+      "target_id": "flange_disc",
+      "count": 4,
+      "bolt_circle_radius": 62.5,
+      "hole_radius": 9.0,
+      "height": 18.0,
+      "hole_segments": 10,
+      "center_bore_radius": 25.0
+    },
+    {
+      "type": "Torus",
+      "id": "raised_face_bevel",
+      "major_radius": 51.0,
+      "minor_radius": 1.5,
+      "major_segments": 24,
+      "minor_segments": 6,
+      "center": [0.0, 0.0, 18.0]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+[package]
+name = "mechcore-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "mechcore"
+path = "src/main.rs"
+
+[dependencies]
+mechcore-kernel = { path = "../mechcore-kernel" }
+serde = { workspace = true }
+serde_json = { workspace = true }

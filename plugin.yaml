@@ -1,0 +1,39 @@
+name: mechcore-rs
+version: 1.1.0
+description: Pure-Rust zero-texture all-category industrial 3D geometry compiler with default standalone interactive browser HTML export (optional PNG), ordinary image-to-code (revolve/extrude/loft + lighting estimation), pure-text STEP/STL/OBJ CAD-to-code, 23 parametric operators (Analytical + Narrow-Band SDF Dual Contouring + Generalized Winding Number Repair + Explicit Kernel Router + DXF/SVG/STEP/STL/OBJ) (including SDF Implicit Field + QEF Dual Contouring smooth fillets & Gyroid lattices), 16 industrial PBR materials, Manifold-style robust Boolean with Arc rollback, multi-level FK assemblies, physical mass/CoM, and zero-UV GLB/STL export.
+category: core
+license: MIT OR Apache-2.0
+
+runtime:
+  transport: stdio
+  protocol: mcp
+  protocol_version: "2024-11-05"
+  command: "./target/release/mechcore.exe"
+  command_unix: "./target/release/mechcore"
+  args: ["mcp"]
+
+wasm:
+  entry: "./examples/pkg/mechcore_wasm.js"
+  binary: "./examples/pkg/mechcore_wasm_bg.wasm"
+
+tools:
+  - name: compile_feature_tree
+    description: Compile a declarative JSON feature tree into a default standalone interactive browser .html file (optional .mcb and optional 4-view .png).
+  - name: validate_schema
+    description: Validate JSON feature tree schema and geometric invariants.
+  - name: inspect_scene
+    description: Compute global/part AABB, exact collision + MTV fix_hint, watertight audit, BOM, and physical volume/mass/CoM.
+  - name: instantiate_jig
+    description: Instantiate built-in industrial templates (pipe_flange, mounting_bracket, electric_motor, industrial_enclosure, spur_gear, robot_arm_link, bonsai_tree) with default interactive .html output.
+  - name: render_preview
+    description: Optional zero-GPU 4-view or clip_plane cutaway PNG returned inline as image/png.
+  - name: export_stl
+    description: Export compiled industrial asset directly to Binary STL for 3D printing or CAD import.
+  - name: evaluate_assembly
+    description: Solve multi-level kinematic assemblies (FK joints, mate anchors, BOM, exploded view, collision audit) with default interactive .html output.
+  - name: export_glb
+    description: Export compiled multi-material asset directly to zero-UV glTF 2.0 Binary (.glb).
+  - name: image_to_code
+    description: Convert an ordinary photo (.png/.jpg/.bmp) into editable MechCore-RS declarative JSON code + estimated studio lighting + default interactive .html (optional .png).
+  - name: cad_to_code
+    description: Convert a 3D CAD file (.step/.stp ISO 10303-21 pure-text, .stl, .obj) or STEP text into editable MechCore-RS declarative JSON code + default interactive .html (optional .png).

@@ -1,0 +1,2718 @@
+{
+  "asset_id": "frontload_washer_exploded",
+  "units": "mm",
+  "coordinate_system": "right_handed_z_up",
+  "material_preset": "anodized_aluminum",
+  "strict_topology": false,
+  "ops": [
+    {
+      "type": "Box",
+      "id": "left_panel",
+      "size": [
+        12,
+        600,
+        850
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        232,
+        234,
+        236
+      ],
+      "material": "anodized_aluminum"
+    },
+    {
+      "type": "Box",
+      "id": "right_panel",
+      "size": [
+        12,
+        600,
+        850
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        232,
+        234,
+        236
+      ],
+      "material": "anodized_aluminum"
+    },
+    {
+      "type": "Box",
+      "id": "top_panel",
+      "size": [
+        600,
+        600,
+        14
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        232,
+        234,
+        236
+      ],
+      "material": "anodized_aluminum"
+    },
+    {
+      "type": "Box",
+      "id": "bottom_panel",
+      "size": [
+        600,
+        600,
+        14
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        120,
+        126,
+        132
+      ],
+      "material": "anodized_aluminum"
+    },
+    {
+      "type": "Box",
+      "id": "back_panel",
+      "size": [
+        576,
+        12,
+        822
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        120,
+        126,
+        132
+      ],
+      "material": "anodized_aluminum"
+    },
+    {
+      "type": "Box",
+      "id": "front_top_bar",
+      "size": [
+        600,
+        14,
+        90
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        232,
+        234,
+        236
+      ],
+      "material": "anodized_aluminum"
+    },
+    {
+      "type": "Box",
+      "id": "front_bottom_bar",
+      "size": [
+        600,
+        14,
+        80
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        232,
+        234,
+        236
+      ],
+      "material": "anodized_aluminum"
+    },
+    {
+      "type": "Box",
+      "id": "front_left_bar",
+      "size": [
+        60,
+        14,
+        630
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        232,
+        234,
+        236
+      ],
+      "material": "anodized_aluminum"
+    },
+    {
+      "type": "Box",
+      "id": "front_right_bar",
+      "size": [
+        60,
+        14,
+        630
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        232,
+        234,
+        236
+      ],
+      "material": "anodized_aluminum"
+    },
+    {
+      "type": "Box",
+      "id": "control_panel",
+      "size": [
+        600,
+        80,
+        110
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        232,
+        234,
+        236
+      ],
+      "material": "anodized_aluminum"
+    },
+    {
+      "type": "Box",
+      "id": "control_display",
+      "size": [
+        190,
+        8,
+        48
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        32,
+        42,
+        52
+      ],
+      "material": "dark_carbon"
+    },
+    {
+      "type": "Box",
+      "id": "control_board",
+      "size": [
+        230,
+        18,
+        90
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        46,
+        92,
+        66
+      ],
+      "material": "brushed_steel"
+    },
+    {
+      "type": "Cylinder",
+      "id": "control_knob",
+      "radius": 38,
+      "height": 22,
+      "segments": 36,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        44,
+        48,
+        54
+      ],
+      "material": "dark_carbon"
+    },
+    {
+      "type": "Cylinder",
+      "id": "start_button",
+      "radius": 18,
+      "height": 12,
+      "segments": 28,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        70,
+        120,
+        175
+      ],
+      "material": "emissive_led"
+    },
+    {
+      "type": "Cylinder",
+      "id": "option_button",
+      "radius": 14,
+      "height": 12,
+      "segments": 28,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        120,
+        126,
+        132
+      ],
+      "material": "brushed_steel"
+    },
+    {
+      "type": "Cylinder",
+      "id": "power_button",
+      "radius": 14,
+      "height": 12,
+      "segments": 28,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        36,
+        38,
+        42
+      ],
+      "material": "dark_carbon"
+    },
+    {
+      "type": "Box",
+      "id": "status_led",
+      "size": [
+        12,
+        6,
+        6
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        60,
+        240,
+        120
+      ],
+      "material": "emissive_led"
+    },
+    {
+      "type": "Box",
+      "id": "detergent_drawer",
+      "size": [
+        190,
+        70,
+        105
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        232,
+        234,
+        236
+      ],
+      "material": "anodized_aluminum"
+    },
+    {
+      "type": "Box",
+      "id": "detergent_handle",
+      "size": [
+        130,
+        10,
+        14
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        120,
+        126,
+        132
+      ],
+      "material": "brushed_steel"
+    },
+    {
+      "type": "Box",
+      "id": "detergent_compartment",
+      "size": [
+        70,
+        40,
+        60
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        205,
+        215,
+        225
+      ],
+      "material": "anodized_aluminum"
+    },
+    {
+      "type": "Torus",
+      "id": "door_outer_ring",
+      "major_radius": 205,
+      "minor_radius": 22,
+      "major_segments": 48,
+      "minor_segments": 12,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        232,
+        234,
+        236
+      ]
+    },
+    {
+      "type": "Torus",
+      "id": "door_gasket",
+      "major_radius": 188,
+      "minor_radius": 16,
+      "major_segments": 48,
+      "minor_segments": 10,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        36,
+        38,
+        42
+      ]
+    },
+    {
+      "type": "Cylinder",
+      "id": "door_glass",
+      "radius": 172,
+      "height": 14,
+      "segments": 48,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        150,
+        205,
+        225
+      ],
+      "material": "tinted_glass"
+    },
+    {
+      "type": "Box",
+      "id": "door_hinge_top",
+      "size": [
+        40,
+        50,
+        22
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        120,
+        126,
+        132
+      ],
+      "material": "brushed_steel"
+    },
+    {
+      "type": "Box",
+      "id": "door_hinge_bottom",
+      "size": [
+        40,
+        50,
+        22
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        120,
+        126,
+        132
+      ],
+      "material": "brushed_steel"
+    },
+    {
+      "type": "Box",
+      "id": "door_handle",
+      "size": [
+        34,
+        40,
+        90
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        44,
+        48,
+        54
+      ],
+      "material": "dark_carbon"
+    },
+    {
+      "type": "Cylinder",
+      "id": "outer_tub",
+      "radius": 238,
+      "height": 350,
+      "segments": 48,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        92,
+        98,
+        104
+      ],
+      "material": "dark_steel"
+    },
+    {
+      "type": "Cylinder",
+      "id": "drum",
+      "radius": 208,
+      "height": 330,
+      "segments": 48,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        176,
+        182,
+        188
+      ],
+      "material": "stainless_steel"
+    },
+    {
+      "type": "Cylinder",
+      "id": "drum_back_plate",
+      "radius": 206,
+      "height": 14,
+      "segments": 48,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        176,
+        182,
+        188
+      ],
+      "material": "stainless_steel"
+    },
+    {
+      "type": "Cylinder",
+      "id": "drum_pulley",
+      "radius": 70,
+      "height": 22,
+      "segments": 32,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        44,
+        48,
+        54
+      ],
+      "material": "dark_steel"
+    },
+    {
+      "type": "Cylinder",
+      "id": "bearing_housing",
+      "radius": 55,
+      "height": 45,
+      "segments": 32,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        120,
+        126,
+        132
+      ],
+      "material": "brushed_steel"
+    },
+    {
+      "type": "Box",
+      "id": "drum_paddle_1",
+      "size": [
+        28,
+        270,
+        30
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        176,
+        182,
+        188
+      ],
+      "material": "stainless_steel"
+    },
+    {
+      "type": "Box",
+      "id": "drum_paddle_2",
+      "size": [
+        28,
+        270,
+        30
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        176,
+        182,
+        188
+      ],
+      "material": "stainless_steel"
+    },
+    {
+      "type": "Box",
+      "id": "drum_paddle_3",
+      "size": [
+        28,
+        270,
+        30
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        176,
+        182,
+        188
+      ],
+      "material": "stainless_steel"
+    },
+    {
+      "type": "Torus",
+      "id": "tub_heater",
+      "major_radius": 165,
+      "minor_radius": 11,
+      "major_segments": 48,
+      "minor_segments": 8,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        190,
+        120,
+        70
+      ]
+    },
+    {
+      "type": "HelixCoil",
+      "id": "spring_left",
+      "major_radius": 20,
+      "wire_radius": 5,
+      "turns": 7,
+      "pitch": 28,
+      "radial_segments": 10,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        176,
+        182,
+        188
+      ]
+    },
+    {
+      "type": "HelixCoil",
+      "id": "spring_right",
+      "major_radius": 20,
+      "wire_radius": 5,
+      "turns": 7,
+      "pitch": 28,
+      "radial_segments": 10,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        176,
+        182,
+        188
+      ]
+    },
+    {
+      "type": "Cylinder",
+      "id": "shock_left",
+      "radius": 20,
+      "height": 230,
+      "segments": 20,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        44,
+        48,
+        54
+      ],
+      "material": "dark_steel"
+    },
+    {
+      "type": "Cylinder",
+      "id": "shock_right",
+      "radius": 20,
+      "height": 230,
+      "segments": 20,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        44,
+        48,
+        54
+      ],
+      "material": "dark_steel"
+    },
+    {
+      "type": "Box",
+      "id": "counterweight_front",
+      "size": [
+        330,
+        70,
+        120
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        145,
+        145,
+        140
+      ],
+      "material": "cast_iron"
+    },
+    {
+      "type": "Box",
+      "id": "counterweight_top",
+      "size": [
+        430,
+        70,
+        85
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        145,
+        145,
+        140
+      ],
+      "material": "cast_iron"
+    },
+    {
+      "type": "Cylinder",
+      "id": "motor_body",
+      "radius": 88,
+      "height": 190,
+      "segments": 36,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        62,
+        68,
+        76
+      ],
+      "material": "dark_steel"
+    },
+    {
+      "type": "Cylinder",
+      "id": "motor_pulley",
+      "radius": 52,
+      "height": 22,
+      "segments": 28,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        44,
+        48,
+        54
+      ],
+      "material": "dark_steel"
+    },
+    {
+      "type": "Torus",
+      "id": "drive_belt",
+      "major_radius": 150,
+      "minor_radius": 7,
+      "major_segments": 48,
+      "minor_segments": 8,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        36,
+        38,
+        42
+      ]
+    },
+    {
+      "type": "Cylinder",
+      "id": "pump_housing",
+      "radius": 58,
+      "height": 75,
+      "segments": 28,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        44,
+        48,
+        54
+      ],
+      "material": "dark_steel"
+    },
+    {
+      "type": "Cylinder",
+      "id": "pump_filter",
+      "radius": 36,
+      "height": 22,
+      "segments": 24,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        70,
+        120,
+        175
+      ],
+      "material": "anodized_aluminum"
+    },
+    {
+      "type": "HelixCoil",
+      "id": "drain_hose",
+      "major_radius": 42,
+      "wire_radius": 9,
+      "turns": 4,
+      "pitch": 36,
+      "radial_segments": 10,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        120,
+        126,
+        132
+      ]
+    },
+    {
+      "type": "Cylinder",
+      "id": "drain_pipe",
+      "radius": 18,
+      "height": 210,
+      "segments": 20,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        120,
+        126,
+        132
+      ],
+      "material": "anodized_aluminum"
+    },
+    {
+      "type": "Box",
+      "id": "inlet_valve",
+      "size": [
+        95,
+        65,
+        65
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        70,
+        120,
+        175
+      ],
+      "material": "anodized_aluminum"
+    },
+    {
+      "type": "HelixCoil",
+      "id": "inlet_hose",
+      "major_radius": 26,
+      "wire_radius": 7,
+      "turns": 3,
+      "pitch": 32,
+      "radial_segments": 10,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        70,
+        120,
+        175
+      ]
+    },
+    {
+      "type": "Cylinder",
+      "id": "water_feed_pipe",
+      "radius": 12,
+      "height": 190,
+      "segments": 16,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        180,
+        190,
+        200
+      ],
+      "material": "anodized_aluminum"
+    },
+    {
+      "type": "HelixCoil",
+      "id": "wire_harness",
+      "major_radius": 22,
+      "wire_radius": 3.5,
+      "turns": 5,
+      "pitch": 30,
+      "radial_segments": 10,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        220,
+        140,
+        60
+      ]
+    },
+    {
+      "type": "HelixCoil",
+      "id": "power_cord",
+      "major_radius": 26,
+      "wire_radius": 5.5,
+      "turns": 6,
+      "pitch": 26,
+      "radial_segments": 10,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        36,
+        38,
+        42
+      ]
+    },
+    {
+      "type": "Box",
+      "id": "plug_body",
+      "size": [
+        58,
+        40,
+        82
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        36,
+        38,
+        42
+      ],
+      "material": "dark_carbon"
+    },
+    {
+      "type": "Cylinder",
+      "id": "plug_prong_live",
+      "radius": 4.5,
+      "height": 30,
+      "segments": 14,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        210,
+        210,
+        205
+      ],
+      "material": "brushed_steel"
+    },
+    {
+      "type": "Cylinder",
+      "id": "plug_prong_neutral",
+      "radius": 4.5,
+      "height": 30,
+      "segments": 14,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        210,
+        210,
+        205
+      ],
+      "material": "brushed_steel"
+    },
+    {
+      "type": "Cylinder",
+      "id": "plug_prong_earth",
+      "radius": 5.5,
+      "height": 32,
+      "segments": 14,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        190,
+        190,
+        185
+      ],
+      "material": "brushed_steel"
+    },
+    {
+      "type": "Cylinder",
+      "id": "foot_1",
+      "radius": 24,
+      "height": 34,
+      "segments": 20,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        44,
+        48,
+        54
+      ],
+      "material": "matte_rubber"
+    },
+    {
+      "type": "Cylinder",
+      "id": "foot_2",
+      "radius": 24,
+      "height": 34,
+      "segments": 20,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        44,
+        48,
+        54
+      ],
+      "material": "matte_rubber"
+    },
+    {
+      "type": "Cylinder",
+      "id": "foot_3",
+      "radius": 24,
+      "height": 34,
+      "segments": 20,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        44,
+        48,
+        54
+      ],
+      "material": "matte_rubber"
+    },
+    {
+      "type": "Cylinder",
+      "id": "foot_4",
+      "radius": 24,
+      "height": 34,
+      "segments": 20,
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        44,
+        48,
+        54
+      ],
+      "material": "matte_rubber"
+    }
+  ],
+  "assembly": [
+    {
+      "id": "washer_root",
+      "parent_id": null,
+      "part_id": null,
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "left_panel",
+      "parent_id": "washer_root",
+      "part_id": "left_panel",
+      "translation": [
+        -294,
+        0,
+        425
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        -1400,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "right_panel",
+      "parent_id": "washer_root",
+      "part_id": "right_panel",
+      "translation": [
+        294,
+        0,
+        425
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        1400,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "top_panel",
+      "parent_id": "washer_root",
+      "part_id": "top_panel",
+      "translation": [
+        0,
+        0,
+        843
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        0,
+        900
+      ]
+    },
+    {
+      "id": "bottom_panel",
+      "parent_id": "washer_root",
+      "part_id": "bottom_panel",
+      "translation": [
+        0,
+        0,
+        7
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        0,
+        -350
+      ]
+    },
+    {
+      "id": "back_panel",
+      "parent_id": "washer_root",
+      "part_id": "back_panel",
+      "translation": [
+        0,
+        294,
+        425
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        1300,
+        0
+      ]
+    },
+    {
+      "id": "front_top_bar",
+      "parent_id": "washer_root",
+      "part_id": "front_top_bar",
+      "translation": [
+        0,
+        -294,
+        800
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        -1300,
+        0
+      ]
+    },
+    {
+      "id": "front_bottom_bar",
+      "parent_id": "washer_root",
+      "part_id": "front_bottom_bar",
+      "translation": [
+        0,
+        -294,
+        50
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        -1300,
+        0
+      ]
+    },
+    {
+      "id": "front_left_bar",
+      "parent_id": "washer_root",
+      "part_id": "front_left_bar",
+      "translation": [
+        -270,
+        -294,
+        415
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        -1300,
+        0
+      ]
+    },
+    {
+      "id": "front_right_bar",
+      "parent_id": "washer_root",
+      "part_id": "front_right_bar",
+      "translation": [
+        270,
+        -294,
+        415
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        -1300,
+        0
+      ]
+    },
+    {
+      "id": "control_panel",
+      "parent_id": "washer_root",
+      "part_id": "control_panel",
+      "translation": [
+        0,
+        -300,
+        795
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        -1700,
+        320
+      ]
+    },
+    {
+      "id": "control_display",
+      "parent_id": "washer_root",
+      "part_id": "control_display",
+      "translation": [
+        -130,
+        -345,
+        795
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        -1900,
+        320
+      ]
+    },
+    {
+      "id": "control_board",
+      "parent_id": "washer_root",
+      "part_id": "control_board",
+      "translation": [
+        0,
+        -250,
+        790
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        -1500,
+        420
+      ]
+    },
+    {
+      "id": "control_knob",
+      "parent_id": "washer_root",
+      "part_id": "control_knob",
+      "translation": [
+        150,
+        -350,
+        795
+      ],
+      "rotation_deg": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        320,
+        1900
+      ]
+    },
+    {
+      "id": "start_button",
+      "parent_id": "washer_root",
+      "part_id": "start_button",
+      "translation": [
+        -20,
+        -350,
+        795
+      ],
+      "rotation_deg": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        320,
+        1900
+      ]
+    },
+    {
+      "id": "option_button",
+      "parent_id": "washer_root",
+      "part_id": "option_button",
+      "translation": [
+        30,
+        -350,
+        795
+      ],
+      "rotation_deg": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        320,
+        1900
+      ]
+    },
+    {
+      "id": "power_button",
+      "parent_id": "washer_root",
+      "part_id": "power_button",
+      "translation": [
+        70,
+        -350,
+        795
+      ],
+      "rotation_deg": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        320,
+        1900
+      ]
+    },
+    {
+      "id": "status_led",
+      "parent_id": "washer_root",
+      "part_id": "status_led",
+      "translation": [
+        -230,
+        -345,
+        795
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        -1900,
+        320
+      ]
+    },
+    {
+      "id": "detergent_drawer",
+      "parent_id": "washer_root",
+      "part_id": "detergent_drawer",
+      "translation": [
+        -165,
+        -335,
+        705
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        -1500,
+        180
+      ]
+    },
+    {
+      "id": "detergent_handle",
+      "parent_id": "washer_root",
+      "part_id": "detergent_handle",
+      "translation": [
+        -165,
+        -378,
+        705
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        -1600,
+        180
+      ]
+    },
+    {
+      "id": "detergent_compartment",
+      "parent_id": "washer_root",
+      "part_id": "detergent_compartment",
+      "translation": [
+        -200,
+        -330,
+        705
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        -1500,
+        180
+      ]
+    },
+    {
+      "id": "door_outer_ring",
+      "parent_id": "washer_root",
+      "part_id": "door_outer_ring",
+      "translation": [
+        0,
+        -325,
+        420
+      ],
+      "rotation_deg": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        0,
+        2100
+      ]
+    },
+    {
+      "id": "door_gasket",
+      "parent_id": "washer_root",
+      "part_id": "door_gasket",
+      "translation": [
+        0,
+        -300,
+        420
+      ],
+      "rotation_deg": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        0,
+        1900
+      ]
+    },
+    {
+      "id": "door_glass",
+      "parent_id": "washer_root",
+      "part_id": "door_glass",
+      "translation": [
+        0,
+        -330,
+        420
+      ],
+      "rotation_deg": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        0,
+        2200
+      ]
+    },
+    {
+      "id": "door_hinge_top",
+      "parent_id": "washer_root",
+      "part_id": "door_hinge_top",
+      "translation": [
+        205,
+        -300,
+        545
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        180,
+        -1900,
+        0
+      ]
+    },
+    {
+      "id": "door_hinge_bottom",
+      "parent_id": "washer_root",
+      "part_id": "door_hinge_bottom",
+      "translation": [
+        205,
+        -300,
+        295
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        180,
+        -1900,
+        0
+      ]
+    },
+    {
+      "id": "door_handle",
+      "parent_id": "washer_root",
+      "part_id": "door_handle",
+      "translation": [
+        -205,
+        -350,
+        420
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        -220,
+        -2200,
+        0
+      ]
+    },
+    {
+      "id": "outer_tub",
+      "parent_id": "washer_root",
+      "part_id": "outer_tub",
+      "translation": [
+        0,
+        -10,
+        420
+      ],
+      "rotation_deg": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        180,
+        650
+      ]
+    },
+    {
+      "id": "drum",
+      "parent_id": "washer_root",
+      "part_id": "drum",
+      "translation": [
+        0,
+        -20,
+        420
+      ],
+      "rotation_deg": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        180,
+        820
+      ]
+    },
+    {
+      "id": "drum_back_plate",
+      "parent_id": "washer_root",
+      "part_id": "drum_back_plate",
+      "translation": [
+        0,
+        150,
+        420
+      ],
+      "rotation_deg": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        180,
+        400
+      ]
+    },
+    {
+      "id": "drum_pulley",
+      "parent_id": "washer_root",
+      "part_id": "drum_pulley",
+      "translation": [
+        0,
+        180,
+        420
+      ],
+      "rotation_deg": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        180,
+        250
+      ]
+    },
+    {
+      "id": "bearing_housing",
+      "parent_id": "washer_root",
+      "part_id": "bearing_housing",
+      "translation": [
+        0,
+        205,
+        420
+      ],
+      "rotation_deg": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        180,
+        100
+      ]
+    },
+    {
+      "id": "drum_paddle_1",
+      "parent_id": "washer_root",
+      "part_id": "drum_paddle_1",
+      "translation": [
+        170,
+        -20,
+        420
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        -820,
+        180
+      ]
+    },
+    {
+      "id": "drum_paddle_2",
+      "parent_id": "washer_root",
+      "part_id": "drum_paddle_2",
+      "translation": [
+        -85,
+        -20,
+        567
+      ],
+      "rotation_deg": [
+        0,
+        120,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        -155.8846,
+        -820,
+        -90.0
+      ]
+    },
+    {
+      "id": "drum_paddle_3",
+      "parent_id": "washer_root",
+      "part_id": "drum_paddle_3",
+      "translation": [
+        -85,
+        -20,
+        273
+      ],
+      "rotation_deg": [
+        0,
+        240,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        155.8846,
+        -820,
+        -90.0
+      ]
+    },
+    {
+      "id": "tub_heater",
+      "parent_id": "washer_root",
+      "part_id": "tub_heater",
+      "translation": [
+        0,
+        90,
+        290
+      ],
+      "rotation_deg": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        -260,
+        200
+      ]
+    },
+    {
+      "id": "spring_left",
+      "parent_id": "washer_root",
+      "part_id": "spring_left",
+      "translation": [
+        -190,
+        -10,
+        700
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        -900,
+        0,
+        260
+      ]
+    },
+    {
+      "id": "spring_right",
+      "parent_id": "washer_root",
+      "part_id": "spring_right",
+      "translation": [
+        190,
+        -10,
+        700
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        900,
+        0,
+        260
+      ]
+    },
+    {
+      "id": "shock_left",
+      "parent_id": "washer_root",
+      "part_id": "shock_left",
+      "translation": [
+        -205,
+        90,
+        190
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        -1000,
+        0,
+        -160
+      ]
+    },
+    {
+      "id": "shock_right",
+      "parent_id": "washer_root",
+      "part_id": "shock_right",
+      "translation": [
+        205,
+        90,
+        190
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        1000,
+        0,
+        -160
+      ]
+    },
+    {
+      "id": "counterweight_front",
+      "parent_id": "washer_root",
+      "part_id": "counterweight_front",
+      "translation": [
+        0,
+        -190,
+        640
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        -1000,
+        220
+      ]
+    },
+    {
+      "id": "counterweight_top",
+      "parent_id": "washer_root",
+      "part_id": "counterweight_top",
+      "translation": [
+        0,
+        -10,
+        745
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        0,
+        420
+      ]
+    },
+    {
+      "id": "motor_body",
+      "parent_id": "washer_root",
+      "part_id": "motor_body",
+      "translation": [
+        195,
+        180,
+        180
+      ],
+      "rotation_deg": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        1050,
+        -180,
+        0
+      ]
+    },
+    {
+      "id": "motor_pulley",
+      "parent_id": "washer_root",
+      "part_id": "motor_pulley",
+      "translation": [
+        195,
+        70,
+        180
+      ],
+      "rotation_deg": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        1050,
+        -180,
+        200
+      ]
+    },
+    {
+      "id": "drive_belt",
+      "parent_id": "washer_root",
+      "part_id": "drive_belt",
+      "translation": [
+        110,
+        95,
+        260
+      ],
+      "rotation_deg": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        900,
+        -180,
+        180
+      ]
+    },
+    {
+      "id": "pump_housing",
+      "parent_id": "washer_root",
+      "part_id": "pump_housing",
+      "translation": [
+        -195,
+        175,
+        125
+      ],
+      "rotation_deg": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        -1050,
+        -180,
+        0
+      ]
+    },
+    {
+      "id": "pump_filter",
+      "parent_id": "washer_root",
+      "part_id": "pump_filter",
+      "translation": [
+        -195,
+        125,
+        125
+      ],
+      "rotation_deg": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        -1050,
+        -180,
+        220
+      ]
+    },
+    {
+      "id": "drain_hose",
+      "parent_id": "washer_root",
+      "part_id": "drain_hose",
+      "translation": [
+        -195,
+        175,
+        230
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        -1050,
+        0,
+        60
+      ]
+    },
+    {
+      "id": "drain_pipe",
+      "parent_id": "washer_root",
+      "part_id": "drain_pipe",
+      "translation": [
+        -195,
+        235,
+        230
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        -1050,
+        200,
+        60
+      ]
+    },
+    {
+      "id": "inlet_valve",
+      "parent_id": "washer_root",
+      "part_id": "inlet_valve",
+      "translation": [
+        185,
+        250,
+        760
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        1050,
+        250,
+        260
+      ]
+    },
+    {
+      "id": "inlet_hose",
+      "parent_id": "washer_root",
+      "part_id": "inlet_hose",
+      "translation": [
+        185,
+        250,
+        810
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        1050,
+        300,
+        300
+      ]
+    },
+    {
+      "id": "water_feed_pipe",
+      "parent_id": "washer_root",
+      "part_id": "water_feed_pipe",
+      "translation": [
+        120,
+        180,
+        735
+      ],
+      "rotation_deg": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        900,
+        220,
+        0
+      ]
+    },
+    {
+      "id": "wire_harness",
+      "parent_id": "washer_root",
+      "part_id": "wire_harness",
+      "translation": [
+        0,
+        -170,
+        700
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        -1200,
+        380
+      ]
+    },
+    {
+      "id": "power_cord",
+      "parent_id": "washer_root",
+      "part_id": "power_cord",
+      "translation": [
+        235,
+        265,
+        130
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        900,
+        260,
+        -480
+      ]
+    },
+    {
+      "id": "plug_body",
+      "parent_id": "washer_root",
+      "part_id": "plug_body",
+      "translation": [
+        235,
+        315,
+        95
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        1000,
+        420,
+        -500
+      ]
+    },
+    {
+      "id": "plug_prong_live",
+      "parent_id": "washer_root",
+      "part_id": "plug_prong_live",
+      "translation": [
+        218,
+        345,
+        95
+      ],
+      "rotation_deg": [
+        -90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        1000,
+        500,
+        620
+      ]
+    },
+    {
+      "id": "plug_prong_neutral",
+      "parent_id": "washer_root",
+      "part_id": "plug_prong_neutral",
+      "translation": [
+        252,
+        345,
+        95
+      ],
+      "rotation_deg": [
+        -90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        1000,
+        500,
+        620
+      ]
+    },
+    {
+      "id": "plug_prong_earth",
+      "parent_id": "washer_root",
+      "part_id": "plug_prong_earth",
+      "translation": [
+        235,
+        345,
+        65
+      ],
+      "rotation_deg": [
+        -90,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        1000,
+        500,
+        620
+      ]
+    },
+    {
+      "id": "foot_1",
+      "parent_id": "washer_root",
+      "part_id": "foot_1",
+      "translation": [
+        -250,
+        -250,
+        17
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        0,
+        -420
+      ]
+    },
+    {
+      "id": "foot_2",
+      "parent_id": "washer_root",
+      "part_id": "foot_2",
+      "translation": [
+        250,
+        -250,
+        17
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        0,
+        -420
+      ]
+    },
+    {
+      "id": "foot_3",
+      "parent_id": "washer_root",
+      "part_id": "foot_3",
+      "translation": [
+        -250,
+        250,
+        17
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        0,
+        -420
+      ]
+    },
+    {
+      "id": "foot_4",
+      "parent_id": "washer_root",
+      "part_id": "foot_4",
+      "translation": [
+        250,
+        250,
+        17
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "explode_dir": [
+        0,
+        0,
+        -420
+      ]
+    }
+  ],
+  "explode_factor": 0.38
+}

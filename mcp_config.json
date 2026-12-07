@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "mechcore-rs": {
+      "command": "C:/Users/GL/.gemini/config/plugins/mechcore-rs/target/release/mechcore.exe",
+      "args": ["mcp"]
+    }
+  }
+}

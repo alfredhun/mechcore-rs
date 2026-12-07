@@ -1,0 +1,97 @@
+{
+  "asset_id": "jetliner_a320_concept",
+  "units": "mm",
+  "coordinate_system": "right_handed_z_up",
+  "material_preset": "anodized_aluminum",
+  "ops": [
+    {
+      "type": "Loft",
+      "id": "fuselage",
+      "radial_segments": 24,
+      "material": "anodized_aluminum",
+      "color": [224, 228, 234],
+      "sections": [
+        {"shape": "SuperEllipse", "center": [1800, 0, -15], "rx": 18, "ry": 16, "exponent": 2.0, "axis": "X"},
+        {"shape": "SuperEllipse", "center": [1620, 0, -5], "rx": 115, "ry": 110, "exponent": 2.1, "axis": "X"},
+        {"shape": "SuperEllipse", "center": [1320, 0, 10], "rx": 195, "ry": 205, "exponent": 2.1, "axis": "X"},
+        {"shape": "SuperEllipse", "center": [0, 0, 10], "rx": 195, "ry": 205, "exponent": 2.1, "axis": "X"},
+        {"shape": "SuperEllipse", "center": [-1150, 0, 20], "rx": 180, "ry": 190, "exponent": 2.0, "axis": "X"},
+        {"shape": "SuperEllipse", "center": [-1850, 0, 85], "rx": 30, "ry": 34, "exponent": 2.0, "axis": "X"}
+      ]
+    },
+    {
+      "type": "Loft",
+      "id": "cockpit_visor",
+      "radial_segments": 16,
+      "material": "tinted_glass",
+      "color": [20, 30, 44],
+      "sections": [
+        {"shape": "SuperEllipse", "center": [1545, 0, 62], "rx": 118, "ry": 44, "exponent": 2.6, "axis": "X"},
+        {"shape": "SuperEllipse", "center": [1410, 0, 86], "rx": 152, "ry": 56, "exponent": 2.6, "axis": "X"}
+      ]
+    },
+    {
+      "type": "Loft",
+      "id": "wing_left",
+      "radial_segments": 24,
+      "material": "anodized_aluminum",
+      "color": [210, 216, 224],
+      "sections": [
+        {"shape": "NacaAirfoil", "origin": [160, 155, -55], "chord": 580, "thickness_pct": 14.0, "camber_pct": 2.0, "twist_deg": 2.0, "span_axis": "Y"},
+        {"shape": "NacaAirfoil", "origin": [-140, 880, 10], "chord": 340, "thickness_pct": 11.5, "camber_pct": 1.8, "twist_deg": 0.0, "span_axis": "Y"},
+        {"shape": "NacaAirfoil", "origin": [-480, 1720, 85], "chord": 145, "thickness_pct": 10.0, "camber_pct": 1.2, "twist_deg": -2.0, "span_axis": "Y"}
+      ]
+    },
+    {"type": "Mirror", "id": "wing_right", "source_id": "wing_left", "plane": "XZ"},
+    {
+      "type": "Loft",
+      "id": "h_stab_left",
+      "radial_segments": 18,
+      "material": "anodized_aluminum",
+      "color": [205, 212, 220],
+      "sections": [
+        {"shape": "NacaAirfoil", "origin": [-1480, 65, 78], "chord": 310, "thickness_pct": 10.0, "span_axis": "Y"},
+        {"shape": "NacaAirfoil", "origin": [-1720, 610, 118], "chord": 120, "thickness_pct": 9.0, "span_axis": "Y"}
+      ]
+    },
+    {"type": "Mirror", "id": "h_stab_right", "source_id": "h_stab_left", "plane": "XZ"},
+    {
+      "type": "Loft",
+      "id": "v_tail",
+      "radial_segments": 18,
+      "material": "car_paint_clearcoat",
+      "color": [26, 78, 168],
+      "sections": [
+        {"shape": "NacaAirfoil", "origin": [-1340, 0, 140], "chord": 520, "thickness_pct": 11.0, "span_axis": "Z"},
+        {"shape": "NacaAirfoil", "origin": [-1740, 0, 740], "chord": 190, "thickness_pct": 9.5, "span_axis": "Z"}
+      ]
+    },
+    {
+      "type": "Revolve",
+      "id": "engine_left",
+      "axis": "X",
+      "segments": 24,
+      "center": [20, 560, -135],
+      "material": "chrome",
+      "color": [188, 194, 202],
+      "profile": [[78, 170], [108, 145], [114, 0], [92, -165], [64, -185], [58, -120], [74, 150]]
+    },
+    {"type": "Mirror", "id": "engine_right", "source_id": "engine_left", "plane": "XZ"},
+    {
+      "type": "Box",
+      "id": "nav_light_left",
+      "size": [40, 22, 18],
+      "center": [-495, 1725, 86],
+      "material": "emissive_led",
+      "color": [255, 48, 48]
+    },
+    {
+      "type": "Box",
+      "id": "nav_light_right",
+      "size": [40, 22, 18],
+      "center": [-495, -1725, 86],
+      "material": "emissive_led",
+      "color": [48, 255, 96]
+    }
+  ]
+}
