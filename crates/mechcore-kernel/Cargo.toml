@@ -15,7 +15,6 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 rayon = { workspace = true, optional = true }
 image = { workspace = true, optional = true }
-
-[[test]]
-name = "integration_tests"
-path = "../../tests/integration_tests.rs"
+spade = "=2.15.1"
+manifold-rust = "=0.19.8"
+meshrepair = "=0.1.0"

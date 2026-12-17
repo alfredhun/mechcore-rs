@@ -142,6 +142,9 @@ pub fn dxf_text_to_code(
         explode_factor: 0.0,
         strict_topology: false,
         part_anchors: HashMap::new(),
+        part_anchor_axes: std::collections::HashMap::new(),
+        assertions: Vec::new(),
+        allow_contact: Vec::new(),
         part_densities: HashMap::new(),
     };
     doc.validate()?;
@@ -152,20 +155,91 @@ pub fn dxf_text_to_code(
         detected_entities: polygons.len() + circles.len(),
         detected_cylinders: circles.len(),
         detected_circles: circles.len(),
+        warnings: Vec::new(),
     })
 }
 
+fn strip_xml_comments(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(s) = rest.find("<!--") {
+        out.push_str(&rest[..s]);
+        let after = &rest[s + 4..];
+        if let Some(e) = after.find("-->") {
+            rest = &after[e + 3..];
+        } else {
+            return out;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn strip_svg_defs(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(s) = rest.find("<defs") {
+        let after_name = &rest[s + 5..];
+        let valid_boundary = after_name
+            .as_bytes()
+            .first()
+            .map(|&b| b.is_ascii_whitespace() || b == b'>' || b == b'/')
+            .unwrap_or(false);
+        if !valid_boundary {
+            out.push_str(&rest[..s + 5]);
+            rest = after_name;
+            continue;
+        }
+        out.push_str(&rest[..s]);
+        if let Some(gt) = after_name.find('>') {
+            let tag_inner = &after_name[..gt];
+            if tag_inner.trim_end().ends_with('/') {
+                rest = &after_name[gt + 1..];
+                continue;
+            }
+            let body = &after_name[gt + 1..];
+            if let Some(end_idx) = body.find("</defs>") {
+                rest = &body[end_idx + 7..];
+            } else {
+                return out;
+            }
+        } else {
+            return out;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 fn extract_attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let bytes = tag.as_bytes();
     for q in ['"', '\''] {
         let key = format!("{name}={q}");
-        if let Some(pos) = tag.find(&key) {
-            let start = pos + key.len();
-            if let Some(rel_end) = tag[start..].find(q) {
-                return Some(&tag[start..start + rel_end]);
+        let mut search_start = 0usize;
+        while let Some(rel) = tag[search_start..].find(&key) {
+            let pos = search_start + rel;
+            if pos == 0 || bytes[pos - 1].is_ascii_whitespace() {
+                let start = pos + key.len();
+                if let Some(rel_end) = tag[start..].find(q) {
+                    return Some(&tag[start..start + rel_end]);
+                }
+                return None;
             }
+            search_start = pos + 1;
         }
     }
     None
+}
+
+fn parse_svg_num(val: &str) -> Option<f32> {
+    let s = val.trim();
+    let stripped = s
+        .strip_suffix("mm")
+        .or_else(|| s.strip_suffix("px"))
+        .or_else(|| s.strip_suffix("pt"))
+        .unwrap_or(s)
+        .trim();
+    stripped.parse::<f32>().ok().filter(|v| v.is_finite())
 }
 
 fn parse_number_list(s: &str) -> Vec<f32> {
@@ -208,7 +282,9 @@ pub fn svg_text_to_code(
     let mut ops = Vec::new();
     let mut circles_n = 0usize;
 
-    for raw_tag in svg_text.split('<') {
+    let cleaned_svg = strip_svg_defs(&strip_xml_comments(svg_text));
+
+    for raw_tag in cleaned_svg.split('<') {
         let tag = match raw_tag.split('>').next() {
             Some(t) => t.trim(),
             None => continue,
@@ -231,10 +307,10 @@ pub fn svg_text_to_code(
                 }
             }
         } else if tag.starts_with("rect") {
-            let x = extract_attr(tag, "x").and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
-            let y = extract_attr(tag, "y").and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
-            let w = extract_attr(tag, "width").and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
-            let rh = extract_attr(tag, "height").and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
+            let x = extract_attr(tag, "x").and_then(parse_svg_num).unwrap_or(0.0);
+            let y = extract_attr(tag, "y").and_then(parse_svg_num).unwrap_or(0.0);
+            let w = extract_attr(tag, "width").and_then(parse_svg_num).unwrap_or(0.0);
+            let rh = extract_attr(tag, "height").and_then(parse_svg_num).unwrap_or(0.0);
             if w > 0.1 && rh > 0.1 {
                 ops.push(FeatureOp::Box {
                     id: format!("svg_rect_{}", ops.len() + 1),
@@ -246,9 +322,9 @@ pub fn svg_text_to_code(
                 });
             }
         } else if tag.starts_with("circle") {
-            let cx = extract_attr(tag, "cx").and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
-            let cy = extract_attr(tag, "cy").and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
-            let r = extract_attr(tag, "r").and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
+            let cx = extract_attr(tag, "cx").and_then(parse_svg_num).unwrap_or(0.0);
+            let cy = extract_attr(tag, "cy").and_then(parse_svg_num).unwrap_or(0.0);
+            let r = extract_attr(tag, "r").and_then(parse_svg_num).unwrap_or(0.0);
             if r > 0.1 {
                 circles_n += 1;
                 ops.push(FeatureOp::Cylinder {
@@ -358,6 +434,9 @@ pub fn svg_text_to_code(
         explode_factor: 0.0,
         strict_topology: false,
         part_anchors: HashMap::new(),
+        part_anchor_axes: std::collections::HashMap::new(),
+        assertions: Vec::new(),
+        allow_contact: Vec::new(),
         part_densities: HashMap::new(),
     };
     doc.validate()?;
@@ -368,5 +447,6 @@ pub fn svg_text_to_code(
         detected_entities: entity_count,
         detected_cylinders: circles_n,
         detected_circles: circles_n,
+        warnings: Vec::new(),
     })
 }

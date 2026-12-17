@@ -132,6 +132,24 @@ pub fn decode_octahedral_normal(oct: [i8; 2]) -> [f32; 3] {
     Vec3::new(x, y, z).normalize_or_zero().to_array()
 }
 
+/// Returns the exact byte length that `serialize_mcb(scene)` produces, in O(1) without allocating.
+pub fn serialized_mcb_size(scene: &CompiledScene) -> usize {
+    let v_count = scene.mesh.vertex_count();
+    let i_count = scene.mesh.index_count();
+    let inst_count = scene.instances.len();
+    let proto_count = scene.prototype_slices.len();
+    let use_u16 = v_count <= u16::MAX as usize;
+    let has_mat = scene.mesh.material_ids.len() == v_count
+        && scene.mesh.material_ids.iter().any(|&m| m != 0);
+    let idx_bytes = if use_u16 { i_count * 2 } else { i_count * 4 };
+    MCB_HEADER_SIZE
+        + proto_count * 16
+        + v_count * 12
+        + if has_mat { v_count } else { 0 }
+        + idx_bytes
+        + inst_count * 20
+}
+
 /// Packs a `CompiledScene` into the ultra-compact `.mcb` (`MCB1`) binary stream.
 pub fn serialize_mcb(scene: &CompiledScene) -> Vec<u8> {
     let v_count = scene.mesh.vertex_count();
@@ -160,13 +178,7 @@ pub fn serialize_mcb(scene: &CompiledScene) -> Vec<u8> {
     );
 
     let (aabb_min, aabb_max) = scene.compute_global_aabb();
-    let idx_bytes = if use_u16 { i_count * 2 } else { i_count * 4 };
-    let total_size = MCB_HEADER_SIZE
-        + proto_count * 16
-        + v_count * 12 // 6 (pos) + 2 (oct normal) + 1 (curv) + 3 (rgb)
-        + if has_mat { v_count } else { 0 }
-        + idx_bytes
-        + inst_count * 20;
+    let total_size = serialized_mcb_size(scene);
 
     let mut buf = Vec::with_capacity(total_size);
 
@@ -201,8 +213,9 @@ pub fn serialize_mcb(scene: &CompiledScene) -> Vec<u8> {
         }
     }
 
-    // 2. Octahedral [i8; 2] normals
-    for &n in &scene.mesh.normals {
+    // 2. Octahedral [i8; 2] normals (guarded against mismatched normals length)
+    for i in 0..v_count {
+        let n = scene.mesh.normals.get(i).copied().unwrap_or([0.0, 0.0, 1.0]);
         let oct = encode_octahedral_normal(n);
         buf.push(oct[0] as u8);
         buf.push(oct[1] as u8);
@@ -214,8 +227,9 @@ pub fn serialize_mcb(scene: &CompiledScene) -> Vec<u8> {
         buf.push((c.clamp(0.0, 1.0) * 255.0).round() as u8);
     }
 
-    // 4. Vertex RGB colors
-    for &rgb in &scene.mesh.colors {
+    // 4. Vertex RGB colors (guarded against mismatched colors length)
+    for i in 0..v_count {
+        let rgb = scene.mesh.colors.get(i).copied().unwrap_or([186, 192, 198]);
         buf.extend_from_slice(&rgb);
     }
 
@@ -241,13 +255,17 @@ pub fn serialize_mcb(scene: &CompiledScene) -> Vec<u8> {
         for c in qpos {
             buf.extend_from_slice(&c.to_le_bytes());
         }
-        let q = Quat::from_xyzw(
+        let raw_q = Quat::from_xyzw(
             inst.rotation[0],
             inst.rotation[1],
             inst.rotation[2],
             inst.rotation[3],
-        )
-        .normalize();
+        );
+        let q = if raw_q.length_squared() > 1e-8 {
+            raw_q.normalize()
+        } else {
+            Quat::IDENTITY
+        };
         for c in q.to_array() {
             buf.push((c * 127.0).round().clamp(-127.0, 127.0) as i8 as u8);
         }
@@ -301,6 +319,12 @@ pub fn deserialize_mcb_header(bytes: &[u8]) -> Result<McbHeader, String> {
     }
     let mut off = 4;
     let version = read_u16(bytes, &mut off)?;
+    if version != MCB_VERSION {
+        return Err(format!(
+            "Unsupported MCB version: {} (expected {})",
+            version, MCB_VERSION
+        ));
+    }
     let flags = read_u16(bytes, &mut off)?;
     if (flags & FLAG_HAS_UV) != 0 {
         return Err("Zero-Texture Mandate violation: MCB header declares UV channel".to_string());
@@ -335,10 +359,38 @@ pub fn deserialize_mcb_header(bytes: &[u8]) -> Result<McbHeader, String> {
 /// Full `.mcb` binary decoder for verification and host/WASM consumption.
 pub fn deserialize_mcb(bytes: &[u8]) -> Result<(McbHeader, CompiledScene), String> {
     let header = deserialize_mcb_header(bytes)?;
+    let proto_count = header.prototype_count as usize;
+    let v_count = header.vertex_count as usize;
+    let i_count = header.index_count as usize;
+    let inst_count = header.instance_count as usize;
+
+    // Validate exact payload byte length before any Vec::with_capacity to prevent OOM DoS.
+    let has_mat = (header.flags & FLAG_HAS_MATERIAL_ID) != 0;
+    let bytes_per_vertex: usize = if has_mat { 13 } else { 12 };
+    let bytes_per_index: usize = if header.uses_u16_indices() { 2 } else { 4 };
+    let expected_bytes = MCB_HEADER_SIZE
+        .checked_add(
+            proto_count
+                .checked_mul(16)
+                .ok_or_else(|| "MCB prototype_count size overflow".to_string())?,
+        )
+        .and_then(|n| n.checked_add(v_count.checked_mul(bytes_per_vertex)?))
+        .and_then(|n| n.checked_add(i_count.checked_mul(bytes_per_index)?))
+        .and_then(|n| n.checked_add(inst_count.checked_mul(20)?))
+        .ok_or_else(|| "MCB payload size calculation overflow".to_string())?;
+
+    if bytes.len() < expected_bytes {
+        return Err(format!(
+            "MCB buffer truncated: got {} bytes, expected at least {} bytes",
+            bytes.len(),
+            expected_bytes
+        ));
+    }
+
     let mut off = MCB_HEADER_SIZE;
 
-    let mut prototype_slices = Vec::with_capacity(header.prototype_count as usize);
-    for _ in 0..header.prototype_count {
+    let mut prototype_slices = Vec::with_capacity(proto_count);
+    for _ in 0..proto_count {
         prototype_slices.push(PrototypeSlice {
             vertex_offset: read_u32(bytes, &mut off)?,
             vertex_count: read_u32(bytes, &mut off)?,
@@ -347,8 +399,6 @@ pub fn deserialize_mcb(bytes: &[u8]) -> Result<(McbHeader, CompiledScene), Strin
         });
     }
 
-    let v_count = header.vertex_count as usize;
-    let i_count = header.index_count as usize;
     let mut mesh = Mesh::with_capacity(v_count, i_count);
 
     for _ in 0..v_count {
@@ -380,7 +430,7 @@ pub fn deserialize_mcb(bytes: &[u8]) -> Result<(McbHeader, CompiledScene), Strin
         mesh.colors.push([slice[0], slice[1], slice[2]]);
     }
 
-    if (header.flags & FLAG_HAS_MATERIAL_ID) != 0 {
+    if has_mat {
         let slice = bytes.get(off..off + v_count).ok_or("EOF reading material_ids")?;
         off += v_count;
         mesh.material_ids.extend_from_slice(slice);
@@ -398,8 +448,8 @@ pub fn deserialize_mcb(bytes: &[u8]) -> Result<(McbHeader, CompiledScene), Strin
         }
     }
 
-    let mut instances = Vec::with_capacity(header.instance_count as usize);
-    for _ in 0..header.instance_count {
+    let mut instances = Vec::with_capacity(inst_count);
+    for _ in 0..inst_count {
         let qpos = [
             read_i16(bytes, &mut off)?,
             read_i16(bytes, &mut off)?,
@@ -408,13 +458,17 @@ pub fn deserialize_mcb(bytes: &[u8]) -> Result<(McbHeader, CompiledScene), Strin
         let position = dequantize_pos_i16(qpos, header.aabb_min, header.aabb_max);
         let q_bytes = bytes.get(off..off + 4).ok_or("EOF reading quat")?;
         off += 4;
-        let rot = Quat::from_xyzw(
+        let raw_q = Quat::from_xyzw(
             (q_bytes[0] as i8 as f32) / 127.0,
             (q_bytes[1] as i8 as f32) / 127.0,
             (q_bytes[2] as i8 as f32) / 127.0,
             (q_bytes[3] as i8 as f32) / 127.0,
-        )
-        .normalize()
+        );
+        let rot = (if raw_q.length_squared() > 1e-8 {
+            raw_q.normalize()
+        } else {
+            Quat::IDENTITY
+        })
         .to_array();
         let scale = [
             (read_u16(bytes, &mut off)? as f32) / 1024.0,
@@ -436,9 +490,11 @@ pub fn deserialize_mcb(bytes: &[u8]) -> Result<(McbHeader, CompiledScene), Strin
     }
 
     let static_index_count = prototype_slices
-        .first()
+        .iter()
         .map(|s| s.index_offset)
-        .unwrap_or(header.index_count);
+        .min()
+        .unwrap_or(header.index_count)
+        .min(header.index_count);
 
     let scene = CompiledScene {
         asset_id: String::new(),

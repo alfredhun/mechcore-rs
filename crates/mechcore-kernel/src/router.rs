@@ -3,8 +3,8 @@
 //! Routes each feature in the unified `AssetDocument` Geometry IR to its optimal pure-Rust kernel:
 //! - `AnalyticalParametric`: standard industrial features (Cylinder, PolarHolePattern, InvoluteGear, Loft, HollowBox)
 //! - `ImplicitSdf`: continuous curved blends, smooth fillets (`smin`), and TPMS Gyroid lattices (`SdfField`)
-//! - `RobustBoolean`: localized `f64` CSG with Manifold directional symbolic perturbation (`Boolean`)
-//! - `WindingNumberRepair`: fault-tolerant Generalized Winding Number reconstruction for dirty/scan meshes (`WindingRepair`)
+//! - `RobustBoolean`: profile CDT, manifold, rational arrangement or BVH/GWN by input geometry
+//! - `WindingNumberRepair`: local shell repair or hierarchical winding reconstruction
 
 use crate::schema::{AssetDocument, FeatureOp};
 use serde::{Deserialize, Serialize};
@@ -52,7 +52,7 @@ pub fn route_document_kernels(doc: &AssetDocument) -> KernelRoutingReport {
                 (
                     id.clone(),
                     KernelTier::ImplicitSdf,
-                    format!("narrow-band QEF Dual Contouring (res={resolution})"),
+                    format!("narrow-band Marching Tetrahedra (res={resolution})"),
                     "Smooth fillets (smin), curved blends, or TPMS Gyroid lattice routed to Implicit SDF",
                 )
             }
@@ -61,8 +61,9 @@ pub fn route_document_kernels(doc: &AssetDocument) -> KernelRoutingReport {
                 (
                     id.clone(),
                     KernelTier::RobustBoolean,
-                    "localized f64 CSG + directional symbolic perturbation".to_string(),
-                    "Prismatic/planar boolean routed to localized f64 CSG with atomic pre-commit check",
+                    // Stable v1.3 precision hint describes the legacy fallback.
+                    "Shewchuk exact orient3d + BVH local arrangement + GWN classification (rayon)".to_string(),
+                    "Runtime selection: profile CDT, manifold or rational arrangement, then BVH/GWN fallback",
                 )
             }
             FeatureOp::WindingRepair { id, resolution, .. } => {
@@ -70,10 +71,16 @@ pub fn route_document_kernels(doc: &AssetDocument) -> KernelRoutingReport {
                 (
                     id.clone(),
                     KernelTier::WindingNumberRepair,
-                    format!("exact f64 solid-angle GWN (res={resolution})"),
-                    "Dirty/open/scan mesh routed to Generalized Winding Number watertight reconstruction",
+                    format!("local repair or hierarchical f64 GWN (requested res={resolution})"),
+                    "Validate a local shell repair before falling back to winding reconstruction",
                 )
             }
+            FeatureOp::ImportMesh { id, .. } => (
+                id.clone(),
+                KernelTier::WindingNumberRepair,
+                "external triangle mesh (unverified topology; WindingNumberRepair / mesh audit recommended)".to_string(),
+                "External imported mesh may contain open boundaries, non-manifold edges, or inverted normals; recommend WindingNumberRepair and mesh audit",
+            ),
             FeatureOp::Cylinder { id, .. }
             | FeatureOp::Box { id, .. }
             | FeatureOp::Cone { id, .. }
@@ -86,10 +93,13 @@ pub fn route_document_kernels(doc: &AssetDocument) -> KernelRoutingReport {
             | FeatureOp::HollowBox { id, .. }
             | FeatureOp::InvoluteGear { id, .. }
             | FeatureOp::HelixCoil { id, .. }
-            | FeatureOp::ImportMesh { id, .. }
             | FeatureOp::Mirror { id, .. }
             | FeatureOp::LinearArray { id, .. }
             | FeatureOp::PolarArray { id, .. }
+            | FeatureOp::Subdivide { id, .. }
+            | FeatureOp::MeshBevel { id, .. }
+            | FeatureOp::MeshShell { id, .. }
+            | FeatureOp::MeshSimplify { id, .. }
             | FeatureOp::SplineTubeSweep { id, .. }
             | FeatureOp::BotanicalLeafPrototype { id, .. } => {
                 analytical_count += 1;

@@ -1,15 +1,20 @@
-//! MechCore-RS v1.0 Native CLI + stdio MCP Server.
+//! MechCore-RS v1.5.7 Native CLI + stdio MCP Server.
 //!
 //! Default output is a self-contained interactive browser `.html` file; `.png` preview is optional.
 //!
 //! Subcommands:
-//! - `mechcore compile    <input.json> [-o out.html] [--mcb out.mcb] [--png out.png] [--light preset]`
-//! - `mechcore image2code <img.png|jpg|bmp> [--mode revolve|extrude|loft] [--height 200] [--depth 40] [-o out.html] [--json out.json] [--png out.png]`
-//! - `mechcore cad2code   <model.step|stp|stl|obj> [--material preset] [-o out.html] [--json out.json] [--png out.png]`
-//! - `mechcore inspect    <input.json>`
-//! - `mechcore render     <input.json> -o <preview.png> [--size 384]`
-//! - `mechcore export-stl <input.json> -o <output.stl>`
-//! - `mechcore export-glb <input.json> -o <output.glb>`
+//! - `mechcore eval        <script.ms> [-o out.html] [--urdf out.urdf] [--json out.json] [--png out.png] [--light preset]`
+//! - `mechcore compile     <input.json> [-o out.html] [--mcb out.mcb] [--png out.png] [--size 384] [--light preset]`
+//! - `mechcore image2code  <img.png|jpg|bmp> [--mode revolve|extrude|loft] [--height 200] [--depth 40] [-o out.html] [--json out.json] [--png out.png]`
+//! - `mechcore cad2code    <model.step|stp|stl|obj|dxf|svg> [--material preset] [-o out.html] [--json out.json] [--png out.png]`
+//! - `mechcore inspect     <input.json>`
+//! - `mechcore render      <input.json> -o <preview.png> [--size 384]`
+//! - `mechcore export-stl  <input.json> -o <output.stl>`
+//! - `mechcore export-glb  <input.json> -o <output.glb>`
+//! - `mechcore export-3mf  <input.json> -o <output.3mf>`
+//! - `mechcore export-step <input.json> -o <output.step>`
+//! - `mechcore export-urdf <input.json> -o <output.urdf>`
+//! - `mechcore draw        <input.json> -o <output.svg>`
 //! - `mechcore assembly   <input.json> [--explode F] [--joints '{...}'] [-o out.html] [--mcb out.mcb] [--png out.png]`
 //! - `mechcore jig        <list | name> [--params '{...}'] [-o out.html] [--png out.png]`
 //! - `mechcore bench      <input.json> [--iters N]`
@@ -17,6 +22,7 @@
 
 mod mcp_server;
 
+use mechcore_kernel::assembly::export_urdf_xml;
 use mechcore_kernel::cad_to_code::cad_file_to_code;
 use mechcore_kernel::html_exporter::export_standalone_html;
 use mechcore_kernel::image_to_code::image_file_to_code;
@@ -24,10 +30,12 @@ use mechcore_kernel::inspect::inspect_scene;
 use mechcore_kernel::jigs::{instantiate_jig, list_jigs};
 use mechcore_kernel::preview::render_four_view_png;
 use mechcore_kernel::schema::AssetDocument;
+use mechcore_kernel::script::{eval_mechscript_env, ScriptEnv};
 use mechcore_kernel::serializer::serialize_mcb;
 use mechcore_kernel::{
-    compile_document, compile_document_with_pose, compile_json_to_mcb, export_json_to_glb,
-    export_json_to_stl, inspect_json, render_json_preview_png,
+    compile_document, compile_document_with_pose, compile_json_to_3mf, compile_json_to_mcb,
+    compile_json_to_svg_drawing, export_json_to_glb, export_json_to_step, export_json_to_stl,
+    inspect_json, render_json_preview_png,
 };
 use std::collections::HashMap;
 use std::env;
@@ -41,17 +49,22 @@ fn print_usage() {
         "MechCore-RS v{} — Zero-Texture Procedural 3D Geometry Compiler (Default HTML + Optional PNG)\n\
          \n\
          USAGE:\n\
-         \tmechcore compile    <input.json> [-o out.html] [--mcb out.mcb] [--png out.png] [--light preset]\n\
-         \tmechcore image2code <img.png|jpg|bmp> [--mode revolve|extrude|loft] [--height 200] [--depth 40] [--material name] [-o out.html] [--json out.json] [--png out.png]\n\
-         \tmechcore cad2code   <model.step|stp|stl|obj> [--material name] [-o out.html] [--json out.json] [--png out.png]\n\
-         \tmechcore inspect    <input.json>\n\
-         \tmechcore render     <input.json> -o <preview.png> [--size 384]\n\
-         \tmechcore export-stl <input.json> -o <output.stl>\n\
-         \tmechcore export-glb <input.json> -o <output.glb>\n\
-         \tmechcore assembly   <input.json> [--explode F] [--joints '{{...}}'] [-o out.html] [--mcb out.mcb] [--png out.png]\n\
-         \tmechcore jig        list\n\
-         \tmechcore jig        <name> [--params '{{...}}'] [-o out.html] [--png out.png]\n\
-         \tmechcore bench      <input.json> [--iters N]\n\
+         \tmechcore eval        <script.ms> [-o out.html] [--urdf out.urdf] [--json out.json] [--png out.png] [--light preset]\n\
+         \tmechcore compile     <input.json> [-o out.html] [--mcb out.mcb] [--png out.png] [--size 384] [--light preset]\n\
+         \tmechcore image2code  <img.png|jpg|bmp> [--mode revolve|extrude|loft] [--height 200] [--depth 40] [--material name] [-o out.html] [--json out.json] [--png out.png]\n\
+         \tmechcore cad2code    <model.step|stp|stl|obj|dxf|svg> [--material name] [-o out.html] [--json out.json] [--png out.png]\n\
+         \tmechcore inspect     <input.json>\n\
+         \tmechcore render      <input.json> -o <preview.png> [--size 384]\n\
+         \tmechcore export-stl  <input.json> -o <output.stl>\n\
+         \tmechcore export-glb  <input.json> -o <output.glb>\n\
+         \tmechcore export-3mf  <input.json> -o <output.3mf>\n\
+         \tmechcore export-step <input.json> -o <output.step>\n\
+         \tmechcore export-urdf <input.json> -o <output.urdf>\n\
+         \tmechcore draw        <input.json> -o <output.svg>\n\
+         \tmechcore assembly    <input.json> [--explode F] [--joints '{{...}}'] [-o out.html] [--mcb out.mcb] [--png out.png]\n\
+         \tmechcore jig         list\n\
+         \tmechcore jig         <name> [--params '{{...}}'] [-o out.html] [--png out.png]\n\
+         \tmechcore bench       <input.json> [--iters N]\n\
          \tmechcore mcp\n\
          \tmechcore --version",
         env!("CARGO_PKG_VERSION")
@@ -64,6 +77,126 @@ fn stem_of(path: &str) -> String {
         .and_then(|s| s.to_str())
         .map(|s| s.to_string())
         .unwrap_or_else(|| "mechcore_output".to_string())
+}
+
+fn cmd_eval(args: &[String]) -> Result<(), String> {
+    if args.is_empty() {
+        return Err("missing <script.ms> argument".to_string());
+    }
+    let script_path = &args[0];
+    let mut output_path: Option<String> = None;
+    let mut out_urdf: Option<String> = None;
+    let mut out_json: Option<String> = None;
+    let mut out_png: Option<String> = None;
+    let mut lighting = "industrial_studio".to_string();
+
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-o" | "--output" => {
+                let val = args
+                    .get(i + 1)
+                    .ok_or_else(|| "missing value after -o/--output".to_string())?;
+                output_path = Some(val.clone());
+                i += 2;
+            }
+            "--urdf" => {
+                let val = args
+                    .get(i + 1)
+                    .ok_or_else(|| "missing value after --urdf".to_string())?;
+                out_urdf = Some(val.clone());
+                i += 2;
+            }
+            "--json" => {
+                let val = args
+                    .get(i + 1)
+                    .ok_or_else(|| "missing value after --json".to_string())?;
+                out_json = Some(val.clone());
+                i += 2;
+            }
+            "--png" => {
+                let val = args
+                    .get(i + 1)
+                    .ok_or_else(|| "missing value after --png".to_string())?;
+                out_png = Some(val.clone());
+                i += 2;
+            }
+            "--light" => {
+                lighting = args
+                    .get(i + 1)
+                    .ok_or_else(|| "missing value after --light".to_string())?
+                    .clone();
+                i += 2;
+            }
+            other => return Err(format!("unknown argument: {other}")),
+        }
+    }
+
+    let script_src = fs::read_to_string(script_path)
+        .map_err(|e| format!("failed to read '{script_path}': {e}"))?;
+    let mut doc = AssetDocument {
+        asset_id: stem_of(script_path),
+        units: "mm".to_string(),
+        coordinate_system: "right_handed_z_up".to_string(),
+        material_preset: "car_paint_clearcoat".to_string(),
+        explode_factor: 0.0,
+        strict_topology: false,
+        part_anchors: HashMap::new(),
+        part_anchor_axes: std::collections::HashMap::new(),
+        assertions: Vec::new(),
+        allow_contact: Vec::new(),
+        part_densities: HashMap::new(),
+        ops: Vec::new(),
+        assembly: Vec::new(),
+    };
+    let mut env = ScriptEnv::default();
+
+    let t0 = Instant::now();
+    eval_mechscript_env(&script_src, &mut doc, &mut env)?;
+    let scene = compile_document(&doc)?;
+    let report = inspect_scene(&scene);
+    let mcb = serialize_mcb(&scene);
+    let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+
+    let primary_out = output_path.unwrap_or_else(|| format!("{}.html", stem_of(script_path)));
+    if primary_out.to_ascii_lowercase().ends_with(".mcb") {
+        fs::write(&primary_out, &mcb)
+            .map_err(|e| format!("failed to write '{primary_out}': {e}"))?;
+    } else {
+        let html = export_standalone_html(&scene, &report, &lighting);
+        fs::write(&primary_out, html.as_bytes())
+            .map_err(|e| format!("failed to write '{primary_out}': {e}"))?;
+    }
+
+    if let Some(ref urdf_path) = out_urdf {
+        let xml = export_urdf_xml(&doc)?;
+        fs::write(urdf_path, xml.as_bytes())
+            .map_err(|e| format!("failed to write '{urdf_path}': {e}"))?;
+    }
+    if let Some(ref json_path) = out_json {
+        let pretty = serde_json::to_string_pretty(&doc)
+            .map_err(|e| format!("failed to serialize JSON: {e}"))?;
+        fs::write(json_path, pretty.as_bytes())
+            .map_err(|e| format!("failed to write '{json_path}': {e}"))?;
+    }
+    if let Some(ref png_path) = out_png {
+        let png = render_four_view_png(&scene, 384);
+        fs::write(png_path, &png).map_err(|e| format!("failed to write '{png_path}': {e}"))?;
+    }
+
+    println!(
+        "Evaluated '{}' ({}) -> '{}' | ops={} | nodes={} | verts={} | tris={} | urdf={} | time={:.3} ms",
+        script_path,
+        doc.asset_id,
+        primary_out,
+        doc.ops.len(),
+        doc.assembly.len(),
+        scene.mesh.vertex_count(),
+        scene.mesh.triangle_count(),
+        out_urdf.as_deref().unwrap_or("none"),
+        elapsed_ms
+    );
+    Ok(())
 }
 
 fn cmd_compile(args: &[String]) -> Result<(), String> {
@@ -276,7 +409,7 @@ fn cmd_image2code(args: &[String]) -> Result<(), String> {
 
 fn cmd_cad2code(args: &[String]) -> Result<(), String> {
     if args.is_empty() {
-        return Err("missing <model.step|stp|stl|obj> argument".to_string());
+        return Err("missing <model.step|stp|stl|obj|dxf|svg> argument".to_string());
     }
     let cad_path = &args[0];
     let mut material: Option<String> = None;
@@ -525,7 +658,7 @@ fn cmd_bench(args: &[String]) -> Result<(), String> {
                 iters = raw
                     .parse::<usize>()
                     .map_err(|_| format!("invalid --iters value: {raw}"))?
-                    .max(1);
+                    .clamp(1, 100_000);
                 i += 2;
             }
             other => return Err(format!("unknown argument: {other}")),
@@ -685,16 +818,21 @@ fn cmd_assembly(args: &[String]) -> Result<(), String> {
         let png = render_four_view_png(&scene, 384);
         fs::write(path, &png).map_err(|e| format!("failed to write '{path}': {e}"))?;
     }
+    let swept_warnings = mechcore_kernel::audit_swept_self_collisions(&doc)?;
     println!(
-        "Assembly '{}' solved -> '{}' | parts={} | bom_types={} | MCB={} B | png={} | time={:.3} ms",
+        "Assembly '{}' solved -> '{}' | parts={} | bom_types={} | MCB={} B | png={} | swept_collisions={} | time={:.3} ms",
         scene.asset_id,
         primary_out,
         report.parts.len(),
         report.bom.len(),
         mcb.len(),
         out_png.as_deref().unwrap_or("none(optional)"),
+        swept_warnings.len(),
         elapsed_ms
     );
+    for w in &swept_warnings {
+        println!("  [DFM/KINEMATIC WARNING] {w}");
+    }
     Ok(())
 }
 
@@ -732,6 +870,164 @@ fn cmd_export_glb(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn cmd_export_urdf(args: &[String]) -> Result<(), String> {
+    if args.is_empty() {
+        return Err("missing <input.json> argument".to_string());
+    }
+    let input_path = &args[0];
+    let mut output_path: Option<String> = None;
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-o" | "--output" => {
+                output_path = Some(
+                    args.get(i + 1)
+                        .ok_or_else(|| "missing value after -o/--output".to_string())?
+                        .clone(),
+                );
+                i += 2;
+            }
+            other => return Err(format!("unknown argument: {other}")),
+        }
+    }
+    let out_file = output_path.unwrap_or_else(|| format!("{}.urdf", stem_of(input_path)));
+    let json_str = fs::read_to_string(input_path)
+        .map_err(|e| format!("failed to read '{input_path}': {e}"))?;
+    let doc: AssetDocument =
+        serde_json::from_str(&json_str).map_err(|e| format!("JSON parse error: {e}"))?;
+    let t0 = Instant::now();
+    let xml = export_urdf_xml(&doc)?;
+    let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    fs::write(&out_file, xml.as_bytes())
+        .map_err(|e| format!("failed to write '{out_file}': {e}"))?;
+    println!(
+        "Exported URDF '{}' -> '{}' | {} B ({:.2} KB) | nodes={} | time={:.3} ms",
+        input_path,
+        out_file,
+        xml.len(),
+        (xml.len() as f64) / 1024.0,
+        doc.assembly.len(),
+        elapsed_ms
+    );
+    Ok(())
+}
+
+fn cmd_export_3mf(args: &[String]) -> Result<(), String> {
+    if args.is_empty() {
+        return Err("missing <input.json> argument".to_string());
+    }
+    let input_path = &args[0];
+    let mut output_path: Option<String> = None;
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-o" | "--output" => {
+                output_path = Some(
+                    args.get(i + 1)
+                        .ok_or_else(|| "missing value after -o/--output".to_string())?
+                        .clone(),
+                );
+                i += 2;
+            }
+            other => return Err(format!("unknown argument: {other}")),
+        }
+    }
+    let out_file = output_path.unwrap_or_else(|| format!("{}.3mf", stem_of(input_path)));
+    let json_str = fs::read_to_string(input_path)
+        .map_err(|e| format!("failed to read '{input_path}': {e}"))?;
+    let t0 = Instant::now();
+    let bytes = compile_json_to_3mf(&json_str)?;
+    let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    fs::write(&out_file, &bytes).map_err(|e| format!("failed to write '{out_file}': {e}"))?;
+    println!(
+        "Exported 3MF '{}' -> '{}' | {} B ({:.2} KB) | time={:.3} ms",
+        input_path,
+        out_file,
+        bytes.len(),
+        (bytes.len() as f64) / 1024.0,
+        elapsed_ms
+    );
+    Ok(())
+}
+
+fn cmd_export_step(args: &[String]) -> Result<(), String> {
+    if args.is_empty() {
+        return Err("missing <input.json> argument".to_string());
+    }
+    let input_path = &args[0];
+    let mut output_path: Option<String> = None;
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-o" | "--output" => {
+                output_path = Some(
+                    args.get(i + 1)
+                        .ok_or_else(|| "missing value after -o/--output".to_string())?
+                        .clone(),
+                );
+                i += 2;
+            }
+            other => return Err(format!("unknown argument: {other}")),
+        }
+    }
+    let out_file = output_path.unwrap_or_else(|| format!("{}.step", stem_of(input_path)));
+    let json_str = fs::read_to_string(input_path)
+        .map_err(|e| format!("failed to read '{input_path}': {e}"))?;
+    let t0 = Instant::now();
+    let step = export_json_to_step(&json_str)?;
+    let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    fs::write(&out_file, step.as_bytes())
+        .map_err(|e| format!("failed to write '{out_file}': {e}"))?;
+    println!(
+        "Exported STEP AP214 '{}' -> '{}' | {} B ({:.2} KB) | time={:.3} ms",
+        input_path,
+        out_file,
+        step.len(),
+        (step.len() as f64) / 1024.0,
+        elapsed_ms
+    );
+    Ok(())
+}
+
+fn cmd_draw(args: &[String]) -> Result<(), String> {
+    if args.is_empty() {
+        return Err("missing <input.json> argument".to_string());
+    }
+    let input_path = &args[0];
+    let mut output_path: Option<String> = None;
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-o" | "--output" => {
+                output_path = Some(
+                    args.get(i + 1)
+                        .ok_or_else(|| "missing value after -o/--output".to_string())?
+                        .clone(),
+                );
+                i += 2;
+            }
+            other => return Err(format!("unknown argument: {other}")),
+        }
+    }
+    let out_file = output_path.unwrap_or_else(|| format!("{}.svg", stem_of(input_path)));
+    let json_str = fs::read_to_string(input_path)
+        .map_err(|e| format!("failed to read '{input_path}': {e}"))?;
+    let t0 = Instant::now();
+    let svg = compile_json_to_svg_drawing(&json_str)?;
+    let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    fs::write(&out_file, svg.as_bytes())
+        .map_err(|e| format!("failed to write '{out_file}': {e}"))?;
+    println!(
+        "Exported 3-view SVG Drawing '{}' -> '{}' | {} B ({:.2} KB) | time={:.3} ms",
+        input_path,
+        out_file,
+        svg.len(),
+        (svg.len() as f64) / 1024.0,
+        elapsed_ms
+    );
+    Ok(())
+}
+
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
@@ -740,6 +1036,7 @@ fn main() {
     }
 
     let res = match args[0].as_str() {
+        "eval" => cmd_eval(&args[1..]),
         "compile" => cmd_compile(&args[1..]),
         "image2code" => cmd_image2code(&args[1..]),
         "cad2code" => cmd_cad2code(&args[1..]),
@@ -747,6 +1044,10 @@ fn main() {
         "render" => cmd_render(&args[1..]),
         "export-stl" => cmd_export_stl(&args[1..]),
         "export-glb" => cmd_export_glb(&args[1..]),
+        "export-3mf" => cmd_export_3mf(&args[1..]),
+        "export-step" => cmd_export_step(&args[1..]),
+        "export-urdf" => cmd_export_urdf(&args[1..]),
+        "draw" => cmd_draw(&args[1..]),
         "assembly" => cmd_assembly(&args[1..]),
         "jig" => cmd_jig(&args[1..]),
         "bench" => cmd_bench(&args[1..]),

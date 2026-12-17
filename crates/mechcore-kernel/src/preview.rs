@@ -6,6 +6,9 @@
 
 use crate::mesh::CompiledScene;
 use crate::schema::Axis3;
+use glam::{Mat4, Quat, Vec3};
+#[cfg(feature = "parallel")]
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 /// Optional cross-section cutaway plane for inspecting internal cavities and wall thickness.
@@ -20,7 +23,6 @@ pub struct ClipPlane {
 fn default_keep_neg() -> bool {
     true
 }
-use glam::{Mat4, Quat, Vec3};
 
 struct OrthoView {
     right: Vec3,
@@ -45,11 +47,50 @@ struct Framebuffer {
 }
 
 impl Framebuffer {
-    fn new(width: usize, height: usize, bg: [u8; 3]) -> Self {
+    fn new_quadrant(width: usize, height: usize) -> Self {
         let pixels = width * height;
         let mut rgb = Vec::with_capacity(pixels * 3);
-        for _ in 0..pixels {
-            rgb.extend_from_slice(&bg);
+        let cx = (width as f32) * 0.5;
+        let cy = (height as f32) * 0.5;
+        for y in 0..height {
+            let qy = y as f32 - cy;
+            for x in 0..width {
+                let qx = x as f32 - cx;
+                let dist = ((qx * qx + qy * qy).sqrt() / cx.max(1.0)).min(1.4);
+                let falloff = (1.0 - dist * 0.65).clamp(0.0, 1.0);
+                rgb.push((15.0 + 19.0 * falloff) as u8);
+                rgb.push((18.0 + 22.0 * falloff) as u8);
+                rgb.push((26.0 + 28.0 * falloff) as u8);
+            }
+        }
+        Self {
+            width,
+            height,
+            rgb,
+            depth: vec![f32::INFINITY; pixels],
+        }
+    }
+
+    fn new(width: usize, height: usize, _bg: [u8; 3]) -> Self {
+        let pixels = width * height;
+        let mut rgb = Vec::with_capacity(pixels * 3);
+        let half_w = (width as f32) * 0.5;
+        let half_h = (height as f32) * 0.5;
+        let q_w = half_w * 0.5;
+        let q_h = half_h * 0.5;
+        for y in 0..height {
+            let qy = (y % (height / 2).max(1)) as f32 - q_h;
+            for x in 0..width {
+                let qx = (x % (width / 2).max(1)) as f32 - q_w;
+                let dist = ((qx * qx + qy * qy).sqrt() / q_w.max(1.0)).min(1.4);
+                let falloff = (1.0 - dist * 0.65).clamp(0.0, 1.0);
+                let r = (15.0 + 19.0 * falloff) as u8;
+                let g = (18.0 + 22.0 * falloff) as u8;
+                let b = (26.0 + 28.0 * falloff) as u8;
+                rgb.push(r);
+                rgb.push(g);
+                rgb.push(b);
+            }
         }
         Self {
             width,
@@ -66,6 +107,86 @@ impl Framebuffer {
             self.rgb[idx] = color[0];
             self.rgb[idx + 1] = color[1];
             self.rgb[idx + 2] = color[2];
+        }
+    }
+
+    /// Screen-space depth-based ambient occlusion (SSAO) for crisp crevice & joint contact shadows.
+    fn apply_ssao(&mut self, world_radius: f32) {
+        let w = self.width;
+        let h = self.height;
+        let dirs: [(isize, isize); 8] = [
+            (1, 0), (-1, 0), (0, 1), (0, -1),
+            (1, 1), (-1, 1), (1, -1), (-1, -1),
+        ];
+        let radii: [isize; 2] = [3, 6];
+        let depth_scale = (world_radius * 0.045).max(1e-3);
+
+        for y in 0..h {
+            for x in 0..w {
+                let pix = y * w + x;
+                let z = self.depth[pix];
+                if !z.is_finite() {
+                    continue;
+                }
+                let mut occ = 0.0f32;
+                let mut samples = 0.0f32;
+                for &r in &radii {
+                    for &(dx, dy) in &dirs {
+                        let nx = x as isize + dx * r;
+                        let ny = y as isize + dy * r;
+                        if nx < 0 || ny < 0 || nx >= w as isize || ny >= h as isize {
+                            continue;
+                        }
+                        let nz = self.depth[(ny as usize) * w + (nx as usize)];
+                        if nz.is_finite() {
+                            let dz = z - nz; // positive if neighbor is closer to camera
+                            if dz > 0.0 {
+                                let factor = (dz / depth_scale).min(1.0);
+                                occ += factor * (1.0 / (r as f32 * 0.35));
+                            }
+                            samples += 1.0;
+                        }
+                    }
+                }
+                if samples > 0.0 {
+                    let ao = (1.0 - (occ / samples) * 0.65).clamp(0.42, 1.0);
+                    let idx = pix * 3;
+                    self.rgb[idx] = ((self.rgb[idx] as f32) * ao) as u8;
+                    self.rgb[idx + 1] = ((self.rgb[idx + 1] as f32) * ao) as u8;
+                    self.rgb[idx + 2] = ((self.rgb[idx + 2] as f32) * ao) as u8;
+                }
+            }
+        }
+    }
+
+    /// 2x2 box-filter downsample for 2x SSAA anti-aliasing.
+    fn downsample_2x(&self) -> Framebuffer {
+        let out_w = self.width / 2;
+        let out_h = self.height / 2;
+        let mut out_rgb = vec![0u8; out_w * out_h * 3];
+        for y in 0..out_h {
+            for x in 0..out_w {
+                let sx = x * 2;
+                let sy = y * 2;
+                let i00 = (sy * self.width + sx) * 3;
+                let i10 = (sy * self.width + sx + 1) * 3;
+                let i01 = ((sy + 1) * self.width + sx) * 3;
+                let i11 = ((sy + 1) * self.width + sx + 1) * 3;
+                let oi = (y * out_w + x) * 3;
+                for c in 0..3 {
+                    let sum = self.rgb[i00 + c] as u16
+                        + self.rgb[i10 + c] as u16
+                        + self.rgb[i01 + c] as u16
+                        + self.rgb[i11 + c] as u16;
+                    out_rgb[oi + c] = (sum >> 2) as u8;
+                }
+            }
+        }
+        Framebuffer {
+            width: out_w,
+            height: out_h,
+            rgb: out_rgb,
+            depth: Vec::new(),
         }
     }
 
@@ -106,6 +227,8 @@ impl Framebuffer {
             return;
         }
         let inv_area = 1.0 / area;
+        // Geometric screen-space winding: front-facing CCW triangles yield area > 0, backfaces area < 0.
+        let is_backface = area < 0.0;
 
         // Two-light studio setup in view space
         let l1 = Vec3::new(0.45, 0.55, 0.70).normalize();
@@ -141,7 +264,6 @@ impl Framebuffer {
                 self.depth[pix] = z;
 
                 let mut n = (n0 * w0 + n1 * w1 + n2 * w2).normalize_or_zero();
-                let is_backface = n.z < 0.0;
                 if is_backface {
                     n = -n;
                 }
@@ -180,15 +302,46 @@ impl Framebuffer {
                         13 => (110.0, 0.88, 0.08, 0.34),// ceramic
                         14 => (36.0, 0.34, 0.14, 0.16), // pcb_green
                         15 => (88.0, 0.76, 0.28, 0.30), // safety_yellow
+                        16 => (10.0, 0.08, 0.08, 0.05), // wood_bark
+                        17 => (18.0, 0.14, 0.05, 0.10), // foliage_leaf
+                        18 => (6.0, 0.04, 0.04, 0.03),  // pu_foam
                         _ => (48.0, 0.55, 0.45, 0.18),  // brushed_steel
                     };
                     let r_t = r_base + (0.95 - r_base) * wear * wear_k;
                     let g_t = g_base + (0.97 - g_base) * wear * wear_k;
                     let b_t = b_base + (1.00 - b_base) * wear * wear_k;
+
+                    // Zero-UV procedural micro-surface modulation
+                    let micro = match mat_id {
+                        0 | 10 => {
+                            // Anisotropic brushed metal grain
+                            let s = ((px * 0.85 + py * 0.25 + z * 0.05).sin() * 0.5 + 0.5) * 0.045;
+                            0.97 + s
+                        }
+                        6 => {
+                            // Woven carbon fiber diagonal micro-weave
+                            let u = ((px + py) * 0.45).sin();
+                            let v = ((px - py) * 0.45).sin();
+                            0.95 + 0.06 * (u * v)
+                        }
+                        12 => {
+                            // Cast iron subtle speckle
+                            let h = (((gx as u32).wrapping_mul(73856093) ^ (gy as u32).wrapping_mul(19349663)) & 0xff) as f32 / 255.0;
+                            0.94 + h * 0.08
+                        }
+                        _ => 1.0,
+                    };
+
                     let diff = n.dot(l1).max(0.0) * 0.78 + n.dot(l2).max(0.0) * 0.34;
-                    let spec = n.dot(half_v).max(0.0).powf(spec_pow) * spec_k;
+                    let ndh = n.dot(half_v).max(0.0);
+                    let spec = if mat_id == 1 {
+                        // Dual-lobe automotive/robot clearcoat specular
+                        ndh.powf(18.0) * 0.22 + ndh.powf(spec_pow) * spec_k
+                    } else {
+                        ndh.powf(spec_pow) * spec_k
+                    };
                     let fres = (1.0 - n.dot(view_v).max(0.0)).powi(3) * fres_k;
-                    let lit = 0.24 + diff;
+                    let lit = (0.24 + diff) * micro;
                     (
                         (r_t * lit + spec + fres).clamp(0.0, 1.0),
                         (g_t * lit + spec + fres).clamp(0.0, 1.0),
@@ -216,9 +369,9 @@ pub fn render_four_view_png_with_clip(
     size_px: u32,
     clip: Option<ClipPlane>,
 ) -> Vec<u8> {
-    let total = (size_px.clamp(128, 768) & !1) as usize;
-    let half = total / 2;
-    let mut fb = Framebuffer::new(total, total, [18, 22, 30]);
+    let out_total = (size_px.clamp(128, 1536) & !1) as usize;
+    let out_half = out_total / 2;
+    let half = out_total; // 2x SSAA supersampling per quadrant
 
     let (min_arr, max_arr) = scene.compute_global_aabb();
     let min_v = Vec3::from_array(min_arr);
@@ -226,16 +379,16 @@ pub fn render_four_view_png_with_clip(
     let center = (min_v + max_v) * 0.5;
     let radius = ((max_v - min_v).length() * 0.5).max(1.0);
     let scale = (half as f32 * 0.42) / radius;
-    
+
     let views = [
         // Top-left: Front (-Y looking toward +Y, Z-up)
-        (0, 0, OrthoView::from_dir(Vec3::Y, Vec3::Z)),
+        (0usize, 0usize, OrthoView::from_dir(Vec3::Y, Vec3::Z)),
         // Top-right: Right (+X looking toward -X, Z-up)
-        (half, 0, OrthoView::from_dir(Vec3::NEG_X, Vec3::Z)),
+        (out_half, 0usize, OrthoView::from_dir(Vec3::NEG_X, Vec3::Z)),
         // Bottom-left: Top (+Z looking down -Z, +Y up)
-        (0, half, OrthoView::from_dir(Vec3::NEG_Z, Vec3::Y)),
+        (0usize, out_half, OrthoView::from_dir(Vec3::NEG_Z, Vec3::Y)),
         // Bottom-right: Isometric 3/4 view
-        (half, half, OrthoView::from_dir(Vec3::new(-1.0, 1.0, -0.75), Vec3::Z)),
+        (out_half, out_half, OrthoView::from_dir(Vec3::new(-1.0, 1.0, -0.75), Vec3::Z)),
     ];
 
     let static_end = (scene.static_index_count as usize).min(scene.mesh.indices.len());
@@ -253,7 +406,8 @@ pub fn render_four_view_png_with_clip(
         Vec3::new(n.dot(v.right), n.dot(v.up), -n.dot(v.forward)).normalize_or_zero()
     };
 
-    for (vp_x, vp_y, view) in &views {
+    let render_view = |(dst_x, dst_y, view): &(usize, usize, OrthoView)| -> (usize, usize, Framebuffer) {
+        let mut qfb = Framebuffer::new_quadrant(half, half);
         // 1. Static geometry
         for tri in static_indices.chunks_exact(3) {
             let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
@@ -270,9 +424,9 @@ pub fn render_four_view_png_with_clip(
             let k0 = scene.mesh.curvatures.get(i0).copied().unwrap_or(0.0);
             let k1 = scene.mesh.curvatures.get(i1).copied().unwrap_or(0.0);
             let k2 = scene.mesh.curvatures.get(i2).copied().unwrap_or(0.0);
-            fb.rasterize_triangle(
-                *vp_x,
-                *vp_y,
+            qfb.rasterize_triangle(
+                0,
+                0,
                 half,
                 half,
                 p0,
@@ -307,13 +461,17 @@ pub fn render_four_view_png_with_clip(
             let Some(slice) = scene.prototype_slices.get(inst.prototype_index as usize) else {
                 continue;
             };
-            let q = Quat::from_xyzw(
+            let raw_q = Quat::from_xyzw(
                 inst.rotation[0],
                 inst.rotation[1],
                 inst.rotation[2],
                 inst.rotation[3],
-            )
-            .normalize();
+            );
+            let q = if raw_q.length_squared() > 1e-8 {
+                raw_q.normalize()
+            } else {
+                Quat::IDENTITY
+            };
             let mat = Mat4::from_scale_rotation_translation(
                 Vec3::from_array(inst.scale),
                 q,
@@ -325,8 +483,10 @@ pub fn render_four_view_png_with_clip(
                 inst.color[2] as f32 / 255.0,
             ];
 
-            let i_start = slice.index_offset as usize;
-            let i_end = (i_start + slice.index_count as usize).min(scene.mesh.indices.len());
+            let i_start = (slice.index_offset as usize).min(scene.mesh.indices.len());
+            let i_end = i_start
+                .saturating_add(slice.index_count as usize)
+                .min(scene.mesh.indices.len());
             for tri in scene.mesh.indices[i_start..i_end].chunks_exact(3) {
                 let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
                 let w0 = mat.transform_point3(Vec3::from_array(scene.mesh.positions[i0]));
@@ -338,9 +498,10 @@ pub fn render_four_view_png_with_clip(
                 let n0 = project_normal(q * Vec3::from_array(scene.mesh.normals[i0]), view);
                 let n1 = project_normal(q * Vec3::from_array(scene.mesh.normals[i1]), view);
                 let n2 = project_normal(q * Vec3::from_array(scene.mesh.normals[i2]), view);
-                fb.rasterize_triangle(
-                    *vp_x, *vp_y, half, half, p0, p1, p2, n0, n1, n2, ic, ic, ic, 0.2, 0.2, 0.2,
-                    3,
+                let mat_id = scene.mesh.material_ids.get(i0).copied().unwrap_or(3);
+                qfb.rasterize_triangle(
+                    0, 0, half, half, p0, p1, p2, n0, n1, n2, ic, ic, ic, 0.2, 0.2, 0.2,
+                    mat_id,
                     if let Some(cp) = clip {
                         match cp.axis {
                             Axis3::X => [w0.x, w1.x, w2.x],
@@ -354,18 +515,38 @@ pub fn render_four_view_png_with_clip(
                 );
             }
         }
+
+        qfb.apply_ssao(radius);
+        let ds = qfb.downsample_2x();
+        (*dst_x, *dst_y, ds)
+    };
+
+    // Parallelize all 4 orthographic viewports + SSAO + 2x SSAA downsample across CPU cores when enabled
+    #[cfg(feature = "parallel")]
+    let quadrants: Vec<(usize, usize, Framebuffer)> = views.par_iter().map(render_view).collect();
+    #[cfg(not(feature = "parallel"))]
+    let quadrants: Vec<(usize, usize, Framebuffer)> = views.iter().map(render_view).collect();
+
+    let mut out_fb = Framebuffer::new(out_total, out_total, [18, 22, 30]);
+    for (dst_x, dst_y, q) in quadrants {
+        for y in 0..q.height {
+            let src_row = y * q.width * 3;
+            let dst_row = ((dst_y + y) * out_total + dst_x) * 3;
+            out_fb.rgb[dst_row..dst_row + q.width * 3]
+                .copy_from_slice(&q.rgb[src_row..src_row + q.width * 3]);
+        }
     }
 
     // Subtle 1px studio crosshair separating the 4 orthographic quadrants
     let divider = [48, 54, 66];
-    for x in 0..total {
-        fb.set_pixel(x, half, divider);
+    for x in 0..out_total {
+        out_fb.set_pixel(x, out_half, divider);
     }
-    for y in 0..total {
-        fb.set_pixel(half, y, divider);
+    for y in 0..out_total {
+        out_fb.set_pixel(out_half, y, divider);
     }
 
-    encode_rgb_png(total as u32, total as u32, &fb.rgb)
+    encode_rgb_png(out_total as u32, out_total as u32, &out_fb.rgb)
 }
 
 fn crc32(data: &[u8]) -> u32 {

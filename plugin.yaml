@@ -1,6 +1,6 @@
 name: mechcore-rs
-version: 1.1.0
-description: Pure-Rust zero-texture all-category industrial 3D geometry compiler with default standalone interactive browser HTML export (optional PNG), ordinary image-to-code (revolve/extrude/loft + lighting estimation), pure-text STEP/STL/OBJ CAD-to-code, 23 parametric operators (Analytical + Narrow-Band SDF Dual Contouring + Generalized Winding Number Repair + Explicit Kernel Router + DXF/SVG/STEP/STL/OBJ) (including SDF Implicit Field + QEF Dual Contouring smooth fillets & Gyroid lattices), 16 industrial PBR materials, Manifold-style robust Boolean with Arc rollback, multi-level FK assemblies, physical mass/CoM, and zero-UV GLB/STL export.
+version: 1.5.7
+description: Local Rust CAD and mesh compiler (Z-up, mm) with MechScript v2, solid booleans, mesh repair, SDF lattices, and five MCP tools. Call `eval` directly on turn 1—do not read docs or run smoke tests first.
 category: core
 license: MIT OR Apache-2.0
 
@@ -8,32 +8,26 @@ runtime:
   transport: stdio
   protocol: mcp
   protocol_version: "2024-11-05"
-  command: "./target/release/mechcore.exe"
-  command_unix: "./target/release/mechcore"
+  command: "./mechcore.exe"
   args: ["mcp"]
 
 wasm:
-  entry: "./examples/pkg/mechcore_wasm.js"
-  binary: "./examples/pkg/mechcore_wasm_bg.wasm"
+  crate: "crates/mechcore-wasm"
+  build_command: "wasm-pack build crates/mechcore-wasm --target web --out-dir ../../web/pkg"
+  npm_package: "packages/mechcore-3d"
+  npm_build_command: "wasm-pack build crates/mechcore-wasm --target nodejs --out-dir ../../packages/mechcore-3d/pkg"
 
 tools:
-  - name: compile_feature_tree
-    description: Compile a declarative JSON feature tree into a default standalone interactive browser .html file (optional .mcb and optional 4-view .png).
-  - name: validate_schema
-    description: Validate JSON feature tree schema and geometric invariants.
-  - name: inspect_scene
-    description: Compute global/part AABB, exact collision + MTV fix_hint, watertight audit, BOM, and physical volume/mass/CoM.
-  - name: instantiate_jig
-    description: Instantiate built-in industrial templates (pipe_flange, mounting_bracket, electric_motor, industrial_enclosure, spur_gear, robot_arm_link, bonsai_tree) with default interactive .html output.
-  - name: render_preview
-    description: Optional zero-GPU 4-view or clip_plane cutaway PNG returned inline as image/png.
-  - name: export_stl
-    description: Export compiled industrial asset directly to Binary STL for 3D printing or CAD import.
-  - name: evaluate_assembly
-    description: Solve multi-level kinematic assemblies (FK joints, mate anchors, BOM, exploded view, collision audit) with default interactive .html output.
-  - name: export_glb
-    description: Export compiled multi-material asset directly to zero-UV glTF 2.0 Binary (.glb).
-  - name: image_to_code
-    description: Convert an ordinary photo (.png/.jpg/.bmp) into editable MechCore-RS declarative JSON code + estimated studio lighting + default interactive .html (optional .png).
-  - name: cad_to_code
-    description: Convert a 3D CAD file (.step/.stp ISO 10303-21 pure-text, .stl, .obj) or STEP text into editable MechCore-RS declarative JSON code + default interactive .html (optional .png).
+  - name: eval
+    description: >-
+      Stateful MechScript v2 compiler (Z-up, mm; at=[x,y,z] is center; auto-rollback on error; one-shot out[] export to .html/.glb/.stl/.3mf/.step/.svg/.mcb/.png/.json/.urdf).
+      DIRECT EXECUTION: Call eval directly with the complete script on turn 1—do NOT read README/docs or run probe/smoke tests first.
+      Example: asset("flange", mat="brushed_steel"); cyl("bore", r=15, h=20); cyl("body", r=45, h=12) | sub("bore") | bevel(r=1.5); holes("body", n=6, bcr=32, r=4, h=16).
+  - name: pose
+    description: Pose, explode, cutaway-render, or export (.html/.glb/.stl/.3mf/.step/.svg/.mcb/.png/.json/.urdf) the active session or a local feature_tree_path JSON without re-running script geometry.
+  - name: inspect
+    description: Audit active session or local JSON for watertight topology, DFM wall-thickness & overhang metrics, swept self-collisions across joint ranges, exact clearances, BOM, and physical mass/CoM.
+  - name: import_cad
+    description: Reverse-engineer external CAD (.step/.stp/.stl/.obj/.dxf/.svg or raw text) or photo (.png/.jpg/.bmp) into editable MechCore JSON and interactive .html.
+  - name: tx
+    description: Manage active eval session transactions with named checkpoints, rollback, multi-level undo (up to 20 snapshots), checkpoint listing, and full session reset.

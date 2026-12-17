@@ -1,11 +1,5 @@
-//! Pure-Rust Implicit Signed Distance Field (SDF) + QEF Dual Contouring Engine (v1.0).
-//!
-//! Solves the hardest classes of 3D engineering geometry where traditional polygonal BSP Booleans struggle:
-//! - Arbitrary C1/C2 smooth fillets (`smin`) across curved/tangent intersections (castings, wheel arches)
-//! - Stacked 50+ boolean chains with zero broken faces, zero slivers, and guaranteed watertightness
-//! - TPMS lightweight Gyroid lattices (`|sin(kx)cos(ky)+sin(ky)cos(kz)+sin(kz)cos(kx)| - t`)
-//! - Sharp-feature-preserving Dual Contouring with QEF (Quadratic Error Function) vertex placement
-//! - Zero external C/C++ libraries; parallelized with `rayon` on Native, zero-overhead sequential on WASM.
+//! Implicit fields sampled on a uniform grid, with shared-edge tetrahedral
+//! extraction and parallel corner and normal evaluation on native builds.
 
 use crate::mesh::Mesh;
 use crate::schema::SdfNode;
@@ -73,18 +67,23 @@ pub fn eval_sdf(node: &SdfNode, p: Vec3) -> f32 {
         }
         SdfNode::GyroidLattice { period, thickness } => {
             let k = std::f32::consts::TAU / period.max(1e-3);
-            let v = (k * p.x).sin() * (k * p.y).cos()
-                + (k * p.y).sin() * (k * p.z).cos()
-                + (k * p.z).sin() * (k * p.x).cos();
-            // Convert implicit gyroid value to approximate Euclidean distance in mm
-            (v.abs() / k) - (*thickness * 0.5)
+            let (sx, cx) = (k * p.x).sin_cos();
+            let (sy, cy) = (k * p.y).sin_cos();
+            let (sz, cz) = (k * p.z).sin_cos();
+            let v = sx * cy + sy * cz + sz * cx;
+            let grad = Vec3::new(
+                k * (cx * cy - sz * sx),
+                k * (cy * cz - sx * sy),
+                k * (cz * cx - sy * sz),
+            );
+            let grad_norm = grad.length().max(k * 0.5);
+            // Local first-order distance estimate. The gradient norm varies with position.
+            (v.abs() / grad_norm) - (*thickness * 0.5)
         }
         SdfNode::Union { a, b } => eval_sdf(a, p).min(eval_sdf(b, p)),
         SdfNode::Subtract { a, b } => eval_sdf(a, p).max(-eval_sdf(b, p)),
         SdfNode::Intersect { a, b } => eval_sdf(a, p).max(eval_sdf(b, p)),
-        SdfNode::SmoothUnion { a, b, radius } => {
-            smin_poly(eval_sdf(a, p), eval_sdf(b, p), *radius)
-        }
+        SdfNode::SmoothUnion { a, b, radius } => smin_poly(eval_sdf(a, p), eval_sdf(b, p), *radius),
         SdfNode::SmoothSubtract { a, b, radius } => {
             -smin_poly(-eval_sdf(a, p), eval_sdf(b, p), *radius)
         }
@@ -99,55 +98,42 @@ pub fn eval_sdf(node: &SdfNode, p: Vec3) -> f32 {
 /// Central-difference gradient (outward unit normal) of the SDF at point `p`.
 #[inline]
 fn eval_grad(node: &SdfNode, p: Vec3, eps: f32) -> Vec3 {
-    let dx = eval_sdf(node, p + Vec3::new(eps, 0.0, 0.0))
-        - eval_sdf(node, p - Vec3::new(eps, 0.0, 0.0));
-    let dy = eval_sdf(node, p + Vec3::new(0.0, eps, 0.0))
-        - eval_sdf(node, p - Vec3::new(0.0, eps, 0.0));
-    let dz = eval_sdf(node, p + Vec3::new(0.0, 0.0, eps))
-        - eval_sdf(node, p - Vec3::new(0.0, 0.0, eps));
-    let g = Vec3::new(dx, dy, dz);
-    let len = g.length();
-    if len > 1e-8 {
-        g / len
-    } else {
-        Vec3::Z
-    }
+    let dx =
+        eval_sdf(node, p + Vec3::new(eps, 0.0, 0.0)) - eval_sdf(node, p - Vec3::new(eps, 0.0, 0.0));
+    let dy =
+        eval_sdf(node, p + Vec3::new(0.0, eps, 0.0)) - eval_sdf(node, p - Vec3::new(0.0, eps, 0.0));
+    let dz =
+        eval_sdf(node, p + Vec3::new(0.0, 0.0, eps)) - eval_sdf(node, p - Vec3::new(0.0, 0.0, eps));
+    Vec3::new(dx, dy, dz).normalize_or_zero()
 }
 
-/// Refines a zero-crossing along edge `[p0, p1]` with 2 secant/bisection steps.
-#[inline]
-fn refine_crossing(node: &SdfNode, p0: Vec3, v0: f32, p1: Vec3, v1: f32) -> Vec3 {
-    let mut a = p0;
-    let mut va = v0;
-    let mut b = p1;
-    let mut vb = v1;
-    let mut t = if (va - vb).abs() > 1e-9 {
-        (va / (va - vb)).clamp(0.02, 0.98)
-    } else {
-        0.5
-    };
-    let mut mid = a.lerp(b, t);
-    for _ in 0..2 {
-        let vm = eval_sdf(node, mid);
-        if (vm < 0.0) == (va < 0.0) {
-            a = mid;
-            va = vm;
-        } else {
-            b = mid;
-            vb = vm;
+// A distance bound at the block center may only skip a block when the
+// field changes by at most the distance travelled. The normalized Gyroid
+// approximation does not have this property, even in a composite field.
+fn allows_distance_pruning(node: &SdfNode) -> bool {
+    match node {
+        SdfNode::GyroidLattice { .. } => false,
+        SdfNode::Union { a, b }
+        | SdfNode::Subtract { a, b }
+        | SdfNode::Intersect { a, b }
+        | SdfNode::SmoothUnion { a, b, .. }
+        | SdfNode::SmoothIntersect { a, b, .. }
+        | SdfNode::SmoothSubtract { a, b, .. } => {
+            allows_distance_pruning(a) && allows_distance_pruning(b)
         }
-        t = if (va - vb).abs() > 1e-9 {
-            (va / (va - vb)).clamp(0.02, 0.98)
-        } else {
-            0.5
-        };
-        mid = a.lerp(b, t);
+        SdfNode::Shell { child, .. } | SdfNode::Translate { child, .. } => {
+            allows_distance_pruning(child)
+        }
+        SdfNode::Sphere { .. }
+        | SdfNode::Box { .. }
+        | SdfNode::Cylinder { .. }
+        | SdfNode::Capsule { .. }
+        | SdfNode::Torus { .. } => true,
     }
-    mid
 }
 
-/// Extracts a watertight, sharp-feature-preserving zero-texture `Mesh` from an `SdfNode`
-/// using QEF Dual Contouring on a regular grid over `[bounds_min, bounds_max]`.
+/// Extract the zero level set of a field in millimetres. A positive layer
+/// around the sampling grid closes surfaces extending past its boundary.
 pub fn build_sdf_mesh(
     root: &SdfNode,
     bounds_min: [f32; 3],
@@ -159,9 +145,38 @@ pub fn build_sdf_mesh(
     let res = resolution.clamp(12, 160) as usize;
     let bmin = Vec3::from_array(bounds_min);
     let bmax = Vec3::from_array(bounds_max);
-    let extent = (bmax - bmin).max(Vec3::splat(1e-3));
+    let extent = bmax - bmin;
+    if !extent.is_finite() || extent.min_element() <= 0.0 {
+        return Mesh::new();
+    }
+    // High-resolution SDF / Gyroid fields route through the adaptive Lipschitz-pruned
+    // f64 octree QEF Dual Contouring kernel (O(N^2) narrow-band instead of O(N^3) dense).
+    if res >= 48 {
+        let max_depth = if res >= 128 {
+            7
+        } else if res >= 64 {
+            6
+        } else {
+            5
+        };
+        let cfg = crate::octree_sdf::OctreeSdfConfig {
+            max_depth,
+            min_depth: 2,
+            qef_regularization: 1e-3,
+            rgb,
+            material_id,
+        };
+        let (oct_mesh, _stats) =
+            crate::octree_sdf::build_octree_sdf_mesh(root, bounds_min, bounds_max, &cfg);
+        if oct_mesh.triangle_count() > 0 {
+            return oct_mesh;
+        }
+    }
     let max_ext = extent.x.max(extent.y.max(extent.z));
     let step = max_ext / (res as f32);
+    if step <= 0.0 {
+        return Mesh::new();
+    }
 
     // Pad by 2 voxels on every side so outer grid corners are guaranteed positive (watertight closure).
     let origin = bmin - Vec3::splat(step * 2.0);
@@ -174,30 +189,32 @@ pub fn build_sdf_mesh(
     let gz = nz + 1;
     let total_pts = gx * gy * gz;
 
-    let idx_pt = |x: usize, y: usize, z: usize| -> usize { (z * gy + y) * gx + x };
     let pos_pt = |x: usize, y: usize, z: usize| -> Vec3 {
         origin + Vec3::new(x as f32 * step, y as f32 * step, z as f32 * step)
     };
 
-    // 1. Two-level Coarse-to-Fine Narrow-Band Pruning (skips 70-90% of empty/deep-interior grid points)
+    // Two-level coarse-to-fine pruning for distance-bounded fields.
     const BLOCK: usize = 4;
     let bx_n = gx.div_ceil(BLOCK);
     let by_n = gy.div_ceil(BLOCK);
     let bz_n = gz.div_ceil(BLOCK);
     // Conservative half-diagonal of a 4x4x4 voxel block + safety margin
     let block_radius = (BLOCK as f32) * step * 0.866_025_4 * 1.8 + step * 3.0;
-    let mut coarse_sign = vec![0.0f32; bx_n * by_n * bz_n];
-    for bz in 0..bz_n {
-        for by in 0..by_n {
-            for bx in 0..bx_n {
-                let cx = ((bx * BLOCK + BLOCK / 2).min(nx)) as f32;
-                let cy = ((by * BLOCK + BLOCK / 2).min(ny)) as f32;
-                let cz = ((bz * BLOCK + BLOCK / 2).min(nz)) as f32;
-                let center = origin + Vec3::new(cx * step, cy * step, cz * step);
-                let d = eval_sdf(root, center);
-                // 0.0 => active narrow-band block requiring fine evaluation; non-zero => uniform sign
-                if d.abs() > block_radius {
-                    coarse_sign[(bz * by_n + by) * bx_n + bx] = d;
+    let mut coarse_sign = Vec::new();
+    if allows_distance_pruning(root) {
+        coarse_sign.resize(bx_n * by_n * bz_n, 0.0f32);
+        for bz in 0..bz_n {
+            for by in 0..by_n {
+                for bx in 0..bx_n {
+                    let cx = ((bx * BLOCK + BLOCK / 2).min(nx)) as f32;
+                    let cy = ((by * BLOCK + BLOCK / 2).min(ny)) as f32;
+                    let cz = ((bz * BLOCK + BLOCK / 2).min(nz)) as f32;
+                    let center = origin + Vec3::new(cx * step, cy * step, cz * step);
+                    let d = eval_sdf(root, center);
+                    // 0.0 => active narrow-band block requiring fine evaluation; non-zero => uniform sign
+                    if d.abs() > block_radius {
+                        coarse_sign[(bz * by_n + by) * bx_n + bx] = d;
+                    }
                 }
             }
         }
@@ -208,12 +225,20 @@ pub fn build_sdf_mesh(
         let rem = flat / gx;
         let y = rem % gy;
         let z = rem / gy;
-        let cs = coarse_sign[((z / BLOCK) * by_n + (y / BLOCK)) * bx_n + (x / BLOCK)];
+        let cs = if coarse_sign.is_empty() {
+            0.0
+        } else {
+            coarse_sign[((z / BLOCK) * by_n + (y / BLOCK)) * bx_n + (x / BLOCK)]
+        };
+        // Match octree clipping even on the low-resolution path. Padding
+        // closes the contour but must not extend an unbounded lattice.
+        let p = pos_pt(x, y, z);
+        let clip = (bmin - p).max(p - bmax).max_element();
         let raw = if cs != 0.0 {
             cs
         } else {
-            eval_sdf(root, pos_pt(x, y, z))
-        };
+            eval_sdf(root, p)
+        }.max(clip);
         if x == 0 || y == 0 || z == 0 || x == nx || y == ny || z == nz {
             raw.max(step * 0.25)
         } else {
@@ -227,187 +252,36 @@ pub fn build_sdf_mesh(
     #[cfg(not(feature = "parallel"))]
     let values: Vec<f32> = (0..total_pts).map(eval_corner).collect();
 
-    // 2. Topology-safe marching tetrahedra (ambiguous dual cells are split deterministically).
-    return crate::marching_tets::marching_tets_mesh(
-        gx,
-        gy,
-        gz,
-        &values,
-        origin,
-        step,
-        |p| eval_grad(root, p, (step * 0.15).max(1e-4)),
-        rgb,
-        material_id,
-    );
-
-    #[allow(dead_code)]
-    const CUBE_EDGES: [(usize, usize); 12] = [
-        (0, 1), (2, 3), (4, 5), (6, 7),
-        (0, 2), (1, 3), (4, 6), (5, 7),
-        (0, 4), (1, 5), (2, 6), (3, 7),
-    ];
-    const CORNER_OFF: [[usize; 3]; 8] = [
-        [0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0],
-        [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1],
-    ];
-
-    let mut cell_to_vert = vec![u32::MAX; nx * ny * nz];
-    let idx_cell = |x: usize, y: usize, z: usize| -> usize { (z * ny + y) * nx + x };
-    let mut mesh = Mesh::new();
-    let grad_eps = (step * 0.15).max(1e-4);
-
-    for z in 0..nz {
-        for y in 0..ny {
-            for x in 0..nx {
-                let mut cv = [0.0f32; 8];
-                let mut mask = 0u8;
-                for c in 0..8 {
-                    let o = CORNER_OFF[c];
-                    let v = values[idx_pt(x + o[0], y + o[1], z + o[2])];
-                    cv[c] = v;
-                    if v < 0.0 {
-                        mask |= 1 << c;
-                    }
-                }
-                if mask == 0 || mask == 0xFF {
-                    continue;
-                }
-
-                let mut crossings = Vec::with_capacity(12);
-                let mut normals = Vec::with_capacity(12);
-                let mut mass_pt = Vec3::ZERO;
-
-                for &(c0, c1) in &CUBE_EDGES {
-                    let inside0 = (mask & (1 << c0)) != 0;
-                    let inside1 = (mask & (1 << c1)) != 0;
-                    if inside0 == inside1 {
-                        continue;
-                    }
-                    let o0 = CORNER_OFF[c0];
-                    let o1 = CORNER_OFF[c1];
-                    let p0 = pos_pt(x + o0[0], y + o0[1], z + o0[2]);
-                    let p1 = pos_pt(x + o1[0], y + o1[1], z + o1[2]);
-                    let cp = refine_crossing(root, p0, cv[c0], p1, cv[c1]);
-                    let cn = eval_grad(root, cp, grad_eps);
-                    mass_pt += cp;
-                    crossings.push(cp);
-                    normals.push(cn);
-                }
-
-                if crossings.is_empty() {
-                    continue;
-                }
-                let cnt = crossings.len() as f32;
-                mass_pt /= cnt;
-
-                // Damped QEF gradient-descent solver: pulls dual vertex onto sharp mechanical edges
-                let c_min = pos_pt(x, y, z);
-                let c_max = pos_pt(x + 1, y + 1, z + 1);
-                let mut v_pos = mass_pt;
-                let lr = 0.45 / cnt.max(1.0);
-                let reg = 0.08;
-                for _ in 0..6 {
-                    let mut force = (mass_pt - v_pos) * reg;
-                    for i in 0..crossings.len() {
-                        let n = normals[i];
-                        let dist = n.dot(v_pos - crossings[i]);
-                        force -= n * dist;
-                    }
-                    v_pos = (v_pos + force * lr).clamp(c_min, c_max);
-                }
-
-                let v_norm = eval_grad(root, v_pos, grad_eps);
-                let vi = mesh.push_vertex(v_pos.to_array(), v_norm.to_array(), rgb);
-                if let Some(m) = mesh.material_ids.last_mut() {
-                    *m = material_id;
-                }
-                cell_to_vert[idx_cell(x, y, z)] = vi;
-            }
-        }
-    }
-
-    // Helper to emit a dual quad split along the shorter diagonal for high triangle quality
-    let emit_quad = |mesh: &mut Mesh, a: u32, b: u32, c: u32, d: u32, flip: bool| {
-        if a == u32::MAX || b == u32::MAX || c == u32::MAX || d == u32::MAX {
-            return;
-        }
-        let pa = Vec3::from_array(mesh.positions[a as usize]);
-        let pb = Vec3::from_array(mesh.positions[b as usize]);
-        let pc = Vec3::from_array(mesh.positions[c as usize]);
-        let pd = Vec3::from_array(mesh.positions[d as usize]);
-        let diag_ac = (pa - pc).length_squared();
-        let diag_bd = (pb - pd).length_squared();
-        if !flip {
-            if diag_ac <= diag_bd {
-                mesh.push_triangle(a, b, c);
-                mesh.push_triangle(a, c, d);
-            } else {
-                mesh.push_triangle(a, b, d);
-                mesh.push_triangle(b, c, d);
-            }
-        } else if diag_ac <= diag_bd {
-            mesh.push_triangle(a, c, b);
-            mesh.push_triangle(a, d, c);
+    let mut mesh =
+        crate::marching_tets::contour_grid(gx, gy, gz, &values, origin, step, rgb, material_id);
+    let eps = (step * 0.15).max(1e-4);
+    let update_normal = |(p, normal): (&[f32; 3], &mut [f32; 3])| {
+        let point = Vec3::from_array(*p);
+        let q = (bmin - point).max(point - bmax);
+        let gradient = if q.max_element() >= -eps && q.max_element() >= eval_sdf(root, point) {
+            let axis = if q.x >= q.y && q.x >= q.z { 0 } else if q.y >= q.z { 1 } else { 2 };
+            let mut n = Vec3::ZERO;
+            n[axis] = if point[axis] - bmin[axis] < bmax[axis] - point[axis] { -1.0 } else { 1.0 };
+            n
         } else {
-            mesh.push_triangle(a, d, b);
-            mesh.push_triangle(b, d, c);
+            eval_grad(root, point, eps)
+        };
+        // Keep the directed crossing normal at stationary points.
+        if gradient != Vec3::ZERO {
+            *normal = gradient.to_array();
         }
     };
+    #[cfg(feature = "parallel")]
+    mesh.positions
+        .par_iter()
+        .zip(mesh.normals.par_iter_mut())
+        .for_each(update_normal);
 
-    // 3. Emit dual quads around every interior sign-changing grid edge
-    // X-aligned edges: (x,y,z) -> (x+1,y,z), surrounded by 4 cells in (y-1..y, z-1..z)
-    for z in 1..nz {
-        for y in 1..ny {
-            for x in 0..nx {
-                let s0 = values[idx_pt(x, y, z)] < 0.0;
-                let s1 = values[idx_pt(x + 1, y, z)] < 0.0;
-                if s0 != s1 {
-                    let c00 = cell_to_vert[idx_cell(x, y - 1, z - 1)];
-                    let c10 = cell_to_vert[idx_cell(x, y, z - 1)];
-                    let c11 = cell_to_vert[idx_cell(x, y, z)];
-                    let c01 = cell_to_vert[idx_cell(x, y - 1, z)];
-                    // If s0 is inside and s1 is outside, outward normal points +X -> CCW around +X
-                    emit_quad(&mut mesh, c00, c10, c11, c01, !s0);
-                }
-            }
-        }
-    }
-
-    // Y-aligned edges: (x,y,z) -> (x,y+1,z), surrounded by 4 cells in (x-1..x, z-1..z)
-    for z in 1..nz {
-        for y in 0..ny {
-            for x in 1..nx {
-                let s0 = values[idx_pt(x, y, z)] < 0.0;
-                let s1 = values[idx_pt(x, y + 1, z)] < 0.0;
-                if s0 != s1 {
-                    let c00 = cell_to_vert[idx_cell(x - 1, y, z - 1)];
-                    let c01 = cell_to_vert[idx_cell(x - 1, y, z)];
-                    let c11 = cell_to_vert[idx_cell(x, y, z)];
-                    let c10 = cell_to_vert[idx_cell(x, y, z - 1)];
-                    // If s0 is inside and s1 is outside, outward normal points +Y -> CCW around +Y
-                    emit_quad(&mut mesh, c00, c01, c11, c10, !s0);
-                }
-            }
-        }
-    }
-
-    // Z-aligned edges: (x,y,z) -> (x,y,z+1), surrounded by 4 cells in (x-1..x, y-1..y)
-    for z in 0..nz {
-        for y in 1..ny {
-            for x in 1..nx {
-                let s0 = values[idx_pt(x, y, z)] < 0.0;
-                let s1 = values[idx_pt(x, y, z + 1)] < 0.0;
-                if s0 != s1 {
-                    let c00 = cell_to_vert[idx_cell(x - 1, y - 1, z)];
-                    let c10 = cell_to_vert[idx_cell(x, y - 1, z)];
-                    let c11 = cell_to_vert[idx_cell(x, y, z)];
-                    let c01 = cell_to_vert[idx_cell(x - 1, y, z)];
-                    // If s0 is inside and s1 is outside, outward normal points +Z -> CCW around +Z
-                    emit_quad(&mut mesh, c00, c10, c11, c01, !s0);
-                }
-            }
-        }
-    }
+    #[cfg(not(feature = "parallel"))]
+    mesh.positions
+        .iter()
+        .zip(mesh.normals.iter_mut())
+        .for_each(update_normal);
 
     mesh
 }

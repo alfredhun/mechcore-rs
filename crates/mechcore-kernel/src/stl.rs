@@ -18,34 +18,50 @@ fn push_triangle_stl(buf: &mut Vec<u8>, p0: Vec3, p1: Vec3, p2: Vec3) {
 
 /// Serializes a `CompiledScene` into a standard Binary STL byte buffer.
 pub fn export_binary_stl(scene: &CompiledScene) -> Vec<u8> {
-    let static_end = (scene.static_index_count as usize).min(scene.mesh.indices.len());
+    let idx_len = scene.mesh.indices.len();
+    let static_end = (scene.static_index_count as usize).min(idx_len);
     let static_tris = static_end / 3;
 
     let mut inst_tris = 0usize;
     for inst in &scene.instances {
         if let Some(slice) = scene.prototype_slices.get(inst.prototype_index as usize) {
-            inst_tris += (slice.index_count as usize) / 3;
+            let i_start = (slice.index_offset as usize).min(idx_len);
+            let i_end = i_start.saturating_add(slice.index_count as usize).min(idx_len);
+            inst_tris = inst_tris.saturating_add((i_end - i_start) / 3);
         }
     }
 
-    let total_tris = static_tris + inst_tris;
-    let mut buf = Vec::with_capacity(84 + total_tris * 50);
+    let est_tris = static_tris.saturating_add(inst_tris);
+    let mut buf = Vec::with_capacity(84usize.saturating_add(est_tris.saturating_mul(50)));
 
     // 80-byte STL header
     let mut header = [b' '; 80];
-    let tag = format!("MechCore-RS v0.3 Binary STL | asset={} | uv=0", scene.asset_id);
+    let tag = format!("MechCore-RS v1.5.7 Binary STL | asset={} | uv=0", scene.asset_id);
     let tag_bytes = tag.as_bytes();
     let copy_len = tag_bytes.len().min(80);
     header[..copy_len].copy_from_slice(&tag_bytes[..copy_len]);
     buf.extend_from_slice(&header);
-    buf.extend_from_slice(&(total_tris as u32).to_le_bytes());
+    // Placeholder triangle count; patched after writing to match exact emitted count
+    buf.extend_from_slice(&0u32.to_le_bytes());
+
+    let mut written_tris: u32 = 0;
 
     // Static triangles
     for tri in scene.mesh.indices[..static_end].chunks_exact(3) {
-        let p0 = Vec3::from_array(scene.mesh.positions[tri[0] as usize]);
-        let p1 = Vec3::from_array(scene.mesh.positions[tri[1] as usize]);
-        let p2 = Vec3::from_array(scene.mesh.positions[tri[2] as usize]);
-        push_triangle_stl(&mut buf, p0, p1, p2);
+        let (Some(&v0), Some(&v1), Some(&v2)) = (
+            scene.mesh.positions.get(tri[0] as usize),
+            scene.mesh.positions.get(tri[1] as usize),
+            scene.mesh.positions.get(tri[2] as usize),
+        ) else {
+            continue;
+        };
+        push_triangle_stl(
+            &mut buf,
+            Vec3::from_array(v0),
+            Vec3::from_array(v1),
+            Vec3::from_array(v2),
+        );
+        written_tris = written_tris.saturating_add(1);
     }
 
     // Expanded GPU instances
@@ -53,27 +69,45 @@ pub fn export_binary_stl(scene: &CompiledScene) -> Vec<u8> {
         let Some(slice) = scene.prototype_slices.get(inst.prototype_index as usize) else {
             continue;
         };
-        let q = Quat::from_xyzw(
+        let raw_q = Quat::from_xyzw(
             inst.rotation[0],
             inst.rotation[1],
             inst.rotation[2],
             inst.rotation[3],
-        )
-        .normalize();
+        );
+        let q = if raw_q.length_squared() > 1e-8 {
+            raw_q.normalize()
+        } else {
+            Quat::IDENTITY
+        };
         let mat = Mat4::from_scale_rotation_translation(
             Vec3::from_array(inst.scale),
             q,
             Vec3::from_array(inst.position),
         );
-        let i_start = slice.index_offset as usize;
-        let i_end = (i_start + slice.index_count as usize).min(scene.mesh.indices.len());
+        let flip_winding = inst.scale[0] * inst.scale[1] * inst.scale[2] < 0.0;
+        let i_start = (slice.index_offset as usize).min(idx_len);
+        let i_end = i_start.saturating_add(slice.index_count as usize).min(idx_len);
         for tri in scene.mesh.indices[i_start..i_end].chunks_exact(3) {
-            let p0 = mat.transform_point3(Vec3::from_array(scene.mesh.positions[tri[0] as usize]));
-            let p1 = mat.transform_point3(Vec3::from_array(scene.mesh.positions[tri[1] as usize]));
-            let p2 = mat.transform_point3(Vec3::from_array(scene.mesh.positions[tri[2] as usize]));
-            push_triangle_stl(&mut buf, p0, p1, p2);
+            let (Some(&v0), Some(&v1), Some(&v2)) = (
+                scene.mesh.positions.get(tri[0] as usize),
+                scene.mesh.positions.get(tri[1] as usize),
+                scene.mesh.positions.get(tri[2] as usize),
+            ) else {
+                continue;
+            };
+            let p0 = mat.transform_point3(Vec3::from_array(v0));
+            let p1 = mat.transform_point3(Vec3::from_array(v1));
+            let p2 = mat.transform_point3(Vec3::from_array(v2));
+            if flip_winding {
+                push_triangle_stl(&mut buf, p0, p2, p1);
+            } else {
+                push_triangle_stl(&mut buf, p0, p1, p2);
+            }
+            written_tris = written_tris.saturating_add(1);
         }
     }
 
+    buf[80..84].copy_from_slice(&written_tris.to_le_bytes());
     buf
 }

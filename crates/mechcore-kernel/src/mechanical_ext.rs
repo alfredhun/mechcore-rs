@@ -1,4 +1,4 @@
-//! Universal all-category industrial primitives (v0.4):
+//! Universal all-category industrial primitives (v1.5.7):
 //! - `RoundedBox`: chamfered (`segments=1`) or filleted (`segments>=2`) industrial enclosure/block
 //! - `HollowBox`: watertight thin-walled shelled enclosure with configurable wall thickness & open face
 //! - `InvoluteGear`: analytical standard involute spur gear with center bore
@@ -7,14 +7,31 @@
 use crate::botanical::build_spline_tube_sweep;
 use crate::industrial::build_extrude;
 use crate::mesh::Mesh;
-use crate::primitives::build_box;
 use crate::schema::AttachFace;
 use glam::Vec3;
-use std::f32::consts::TAU;
+use std::f32::consts::{FRAC_PI_4, TAU};
+
+/// Non-uniform 1D samples in `[-half, +half]` concentrating vertices on the `[-half, -inner]`
+/// and `[+inner, +half]` fillet arcs with equal angular spacing along the circular fillet.
+fn axis_samples(half: f32, r: f32, seg: usize) -> Vec<f32> {
+    let inner = (half - r).max(0.0);
+    let mut samples = Vec::with_capacity(seg * 2 + 2);
+    for k in 0..=seg {
+        let t = (k as f32) / (seg as f32);
+        let theta = FRAC_PI_4 * (1.0 - t);
+        samples.push(-(inner + r * theta.tan()));
+    }
+    for k in 0..=seg {
+        let t = (k as f32) / (seg as f32);
+        let theta = FRAC_PI_4 * t;
+        samples.push(inner + r * theta.tan());
+    }
+    samples
+}
 
 /// Generates a watertight chamfered/filleted box (`bevel_segments=1` -> 45° chamfer; `>=2` -> smooth fillet).
-/// Uses a smooth super-ellipsoid / rounded-box projection onto an subdivided cube grid so every
-/// edge and corner is analytically rounded with exact outward normals.
+/// Uses a smooth rounded-box projection onto a non-uniformly subdivided cube grid so every
+/// edge and corner is analytically rounded at the exact `fillet_radius` with exact outward normals.
 pub fn build_rounded_box(
     size: [f32; 3],
     fillet_radius: f32,
@@ -23,28 +40,24 @@ pub fn build_rounded_box(
     color: [u8; 3],
     material_id: u8,
 ) -> Mesh {
-    let max_r = (size[0].min(size[1]).min(size[2]) * 0.45).max(0.01);
-    let r = fillet_radius.clamp(0.01, max_r);
+    let max_r = (size[0].min(size[1]).min(size[2]) * 0.45).max(1e-5);
+    let r = fillet_radius.clamp(1e-5_f32.min(max_r), max_r);
     let seg = bevel_segments.clamp(1, 6) as usize;
+    let half = Vec3::new(size[0] * 0.5, size[1] * 0.5, size[2] * 0.5);
     let inner = Vec3::new(
-        (size[0] * 0.5 - r).max(0.0),
-        (size[1] * 0.5 - r).max(0.0),
-        (size[2] * 0.5 - r).max(0.0),
+        (half.x - r).max(0.0),
+        (half.y - r).max(0.0),
+        (half.z - r).max(0.0),
     );
     let c = Vec3::from_array(center);
 
-    // Parameterize a subdivided cube face grid: 2*seg + 2 divisions per axis
+    let xs = axis_samples(half.x, r, seg);
+    let ys = axis_samples(half.y, r, seg);
+    let zs = axis_samples(half.z, r, seg);
     let steps = seg * 2 + 1;
     let mut mesh = Mesh::new();
 
-    // Map local (u, v) in [-1, 1] on each of the 6 cube faces onto the rounded box surface
-    let project_pt = |dir: Vec3| -> (Vec3, Vec3) {
-        // Clamp point to inner core box, then offset outward along normalized corner/edge vector
-        let scaled = Vec3::new(
-            dir.x * (inner.x + r),
-            dir.y * (inner.y + r),
-            dir.z * (inner.z + r),
-        );
+    let project_pt = |scaled: Vec3| -> (Vec3, Vec3) {
         let clamped = Vec3::new(
             scaled.x.clamp(-inner.x, inner.x),
             scaled.y.clamp(-inner.y, inner.y),
@@ -54,33 +67,27 @@ pub fn build_rounded_box(
         let n = if delta.length_squared() > 1e-8 {
             delta.normalize()
         } else {
-            dir.normalize_or_zero()
+            scaled.normalize_or_zero()
         };
         (c + clamped + n * r, n)
     };
 
-    // Sample non-uniformly so subdivisions concentrate cleanly on the fillet corners/edges
-    let mut grid_u = Vec::with_capacity(steps + 1);
-    for i in 0..=steps {
-        let t = (i as f32) / (steps as f32);
-        grid_u.push(t * 2.0 - 1.0);
-    }
-
-    let faces: [(Vec3, Vec3, Vec3); 6] = [
-        (Vec3::Z, Vec3::X, Vec3::Y),
-        (Vec3::NEG_Z, Vec3::NEG_X, Vec3::Y),
-        (Vec3::X, Vec3::Y, Vec3::Z),
-        (Vec3::NEG_X, Vec3::NEG_Y, Vec3::Z),
-        (Vec3::Y, Vec3::NEG_X, Vec3::Z),
-        (Vec3::NEG_Y, Vec3::X, Vec3::Z),
+    // Each face: (fixed_offset, u_axis, v_axis, u_samples, v_samples) with u_axis x v_axis = outward
+    let faces: [(Vec3, Vec3, Vec3, &[f32], &[f32]); 6] = [
+        (Vec3::new(0.0, 0.0, half.z), Vec3::X, Vec3::Y, &xs, &ys),
+        (Vec3::new(0.0, 0.0, -half.z), Vec3::NEG_X, Vec3::Y, &xs, &ys),
+        (Vec3::new(half.x, 0.0, 0.0), Vec3::Y, Vec3::Z, &ys, &zs),
+        (Vec3::new(-half.x, 0.0, 0.0), Vec3::NEG_Y, Vec3::Z, &ys, &zs),
+        (Vec3::new(0.0, half.y, 0.0), Vec3::NEG_X, Vec3::Z, &xs, &zs),
+        (Vec3::new(0.0, -half.y, 0.0), Vec3::X, Vec3::Z, &xs, &zs),
     ];
 
-    for (face_n, u_axis, v_axis) in faces {
+    for (face_off, u_axis, v_axis, u_grid, v_grid) in faces {
         let base = mesh.vertex_count() as u32;
         let row_len = (steps + 1) as u32;
-        for &v in &grid_u {
-            for &u in &grid_u {
-                let cube_p = face_n + u_axis * u + v_axis * v;
+        for &v in v_grid {
+            for &u in u_grid {
+                let cube_p = face_off + u_axis * u + v_axis * v;
                 let (pos, n) = project_pt(cube_p);
                 mesh.push_vertex_with_mat(pos.to_array(), n.to_array(), color, material_id);
             }
@@ -100,7 +107,8 @@ pub fn build_rounded_box(
     mesh
 }
 
-/// Generates a watertight thin-walled hollow industrial enclosure (5 walls with 1 open access face).
+/// Generates a single watertight thin-walled hollow industrial enclosure
+/// (stitched outer + inner shell with 4 mitered rim quads around `open_face`).
 pub fn build_hollow_box(
     size: [f32; 3],
     wall_thickness: f32,
@@ -110,51 +118,80 @@ pub fn build_hollow_box(
     material_id: u8,
 ) -> Mesh {
     let [sx, sy, sz] = size;
-    let t = wall_thickness.clamp(0.5, sx.min(sy).min(sz) * 0.4);
-    let [cx, cy, cz] = center;
+    let max_t = (sx.min(sy).min(sz) * 0.45).max(1e-5);
+    let t = wall_thickness.clamp(1e-5_f32.min(max_t), max_t);
+    let c = Vec3::from_array(center);
 
-    let mut mesh = Mesh::new();
-    let mut add_wall = |w_size: [f32; 3], w_center: [f32; 3]| {
-        if w_size[0] > 1e-3 && w_size[1] > 1e-3 && w_size[2] > 1e-3 {
-            let mut b = build_box(w_size, w_center, color);
-            b.set_material_id(material_id);
-            mesh.append(&b);
-        }
+    // Local right-handed orthonormal frame (u_ax, v_ax, w_ax) where +w_ax is the open face normal
+    let (u_ax, v_ax, w_ax, su, sv, sw) = match open_face {
+        AttachFace::Top | AttachFace::Center => (Vec3::X, Vec3::Y, Vec3::Z, sx, sy, sz),
+        AttachFace::Bottom => (Vec3::X, Vec3::NEG_Y, Vec3::NEG_Z, sx, sy, sz),
+        AttachFace::Right => (Vec3::Y, Vec3::Z, Vec3::X, sy, sz, sx),
+        AttachFace::Left => (Vec3::NEG_Y, Vec3::Z, Vec3::NEG_X, sy, sz, sx),
+        AttachFace::Back => (Vec3::NEG_X, Vec3::Z, Vec3::Y, sx, sz, sy),
+        AttachFace::Front => (Vec3::X, Vec3::Z, Vec3::NEG_Y, sx, sz, sy),
     };
 
-    // Bottom (-Z) and Top (+Z)
-    if open_face != AttachFace::Bottom {
-        add_wall([sx, sy, t], [cx, cy, cz - sz * 0.5 + t * 0.5]);
-    }
-    if open_face != AttachFace::Top {
-        add_wall([sx, sy, t], [cx, cy, cz + sz * 0.5 - t * 0.5]);
-    }
+    let hu = su * 0.5;
+    let hv = sv * 0.5;
+    let hw = sw * 0.5;
+    let iu = (hu - t).max(1e-3);
+    let iv = (hv - t).max(1e-3);
+    let iw0 = (-hw + t).min(hw - 1e-3);
+    let iw1 = hw;
 
-    let z_lo = if open_face == AttachFace::Bottom { cz - sz * 0.5 } else { cz - sz * 0.5 + t };
-    let z_hi = if open_face == AttachFace::Top { cz + sz * 0.5 } else { cz + sz * 0.5 - t };
-    let z_mid = (z_lo + z_hi) * 0.5;
-    let z_span = (z_hi - z_lo).max(0.0);
+    let pt = |u: f32, v: f32, w: f32| -> [f32; 3] { (c + u_ax * u + v_ax * v + w_ax * w).to_array() };
 
-    // Front (-Y) and Back (+Y)
-    if open_face != AttachFace::Front {
-        add_wall([sx, t, z_span], [cx, cy - sy * 0.5 + t * 0.5, z_mid]);
-    }
-    if open_face != AttachFace::Back {
-        add_wall([sx, t, z_span], [cx, cy + sy * 0.5 - t * 0.5, z_mid]);
-    }
+    let mut mesh = Mesh::with_capacity(14 * 4, 14 * 6);
+    let mut push_quad = |p0: [f32; 3], p1: [f32; 3], p2: [f32; 3], p3: [f32; 3], normal: Vec3| {
+        let n = normal.to_array();
+        let a = mesh.push_vertex_with_mat(p0, n, color, material_id);
+        let b = mesh.push_vertex_with_mat(p1, n, color, material_id);
+        let c_idx = mesh.push_vertex_with_mat(p2, n, color, material_id);
+        let d = mesh.push_vertex_with_mat(p3, n, color, material_id);
+        mesh.push_triangle(a, b, c_idx);
+        mesh.push_triangle(a, c_idx, d);
+    };
 
-    let y_lo = if open_face == AttachFace::Front { cy - sy * 0.5 } else { cy - sy * 0.5 + t };
-    let y_hi = if open_face == AttachFace::Back { cy + sy * 0.5 } else { cy + sy * 0.5 - t };
-    let y_mid = (y_lo + y_hi) * 0.5;
-    let y_span = (y_hi - y_lo).max(0.0);
+    // Outer 8 corners
+    let ob0 = pt(-hu, -hv, -hw);
+    let ob1 = pt(hu, -hv, -hw);
+    let ob2 = pt(hu, hv, -hw);
+    let ob3 = pt(-hu, hv, -hw);
+    let ot0 = pt(-hu, -hv, hw);
+    let ot1 = pt(hu, -hv, hw);
+    let ot2 = pt(hu, hv, hw);
+    let ot3 = pt(-hu, hv, hw);
 
-    // Left (-X) and Right (+X)
-    if open_face != AttachFace::Left {
-        add_wall([t, y_span, z_span], [cx - sx * 0.5 + t * 0.5, y_mid, z_mid]);
-    }
-    if open_face != AttachFace::Right {
-        add_wall([t, y_span, z_span], [cx + sx * 0.5 - t * 0.5, y_mid, z_mid]);
-    }
+    // Inner cavity 8 corners
+    let ib0 = pt(-iu, -iv, iw0);
+    let ib1 = pt(iu, -iv, iw0);
+    let ib2 = pt(iu, iv, iw0);
+    let ib3 = pt(-iu, iv, iw0);
+    let it0 = pt(-iu, -iv, iw1);
+    let it1 = pt(iu, -iv, iw1);
+    let it2 = pt(iu, iv, iw1);
+    let it3 = pt(-iu, iv, iw1);
+
+    // 5 Outer walls
+    push_quad(ob0, ob3, ob2, ob1, -w_ax); // outer bottom (-W)
+    push_quad(ob1, ob2, ot2, ot1, u_ax);  // outer +U
+    push_quad(ob3, ob0, ot0, ot3, -u_ax); // outer -U
+    push_quad(ob2, ob3, ot3, ot2, v_ax);  // outer +V
+    push_quad(ob0, ob1, ot1, ot0, -v_ax); // outer -V
+
+    // 5 Inner cavity walls (normals facing into cavity)
+    push_quad(ib0, ib1, ib2, ib3, w_ax);  // inner floor (+W)
+    push_quad(ib2, ib1, it1, it2, -u_ax); // inner +U wall
+    push_quad(ib0, ib3, it3, it0, u_ax);  // inner -U wall
+    push_quad(ib3, ib2, it2, it3, -v_ax); // inner +V wall
+    push_quad(ib1, ib0, it0, it1, v_ax);  // inner -V wall
+
+    // 4 Rim quads around open_face (+W), watertight with zero T-junctions
+    push_quad(ot0, ot1, it1, it0, w_ax); // -V rim
+    push_quad(ot1, ot2, it2, it1, w_ax); // +U rim
+    push_quad(ot2, ot3, it3, it2, w_ax); // +V rim
+    push_quad(ot3, ot0, it0, it3, w_ax); // -U rim
 
     mesh
 }
@@ -170,7 +207,7 @@ pub fn build_involute_gear(
     material_id: u8,
 ) -> Mesh {
     let z = teeth.max(6) as usize;
-    let m = module.max(0.5);
+    let m = module.max(1e-3);
     let alpha = pressure_angle_deg.clamp(14.5, 25.0).to_radians();
 
     let pitch_r = 0.5 * m * (z as f32);
@@ -183,39 +220,55 @@ pub fn build_involute_gear(
     let tooth_pitch_ang = TAU / (z as f32);
     let half_tooth_ang = tooth_pitch_ang * 0.25;
     let inv_alpha = alpha.tan() - alpha;
+    let base_half_ang = half_tooth_ang + inv_alpha;
+    let root_half_ang = base_half_ang.min(tooth_pitch_ang * 0.45);
+    let max_off = (base_half_ang - 1e-4).max(0.0);
 
-    // Build accurate 2D involute gear perimeter (6 sample points per tooth)
-    let mut poly: Vec<[f32; 2]> = Vec::with_capacity(z * 6);
+    let flank_steps: usize = 4;
+    let flank_start_r = base_r.max(root_r);
+    let has_root_step = root_r < flank_start_r - 1e-4;
+    let pts_per_tooth = flank_steps * 2 + if has_root_step { 2 } else { 0 };
+
+    let involute_angle = |r: f32| -> f32 {
+        if r <= base_r {
+            0.0
+        } else {
+            let phi = (base_r / r).clamp(-1.0, 1.0).acos();
+            (phi.tan() - phi).min(max_off)
+        }
+    };
+
+    // Build accurate 2D involute gear perimeter with `flank_steps = 4` true involute points per flank
+    let mut poly: Vec<[f32; 2]> = Vec::with_capacity(z * pts_per_tooth);
     for i in 0..z {
         let base_ang = (i as f32) * tooth_pitch_ang;
-        let root_ang0 = base_ang - half_tooth_ang * 1.35;
-        let flank_mid_r = (root_r + outer_r) * 0.5;
 
-        let involute_offset = |r: f32| -> f32 {
-            if r <= base_r {
-                0.0
-            } else {
-                let phi = (base_r / r).clamp(-1.0, 1.0).acos();
-                (phi.tan() - phi) - inv_alpha
-            }
-        };
+        if has_root_step {
+            let a_root_l = base_ang - root_half_ang;
+            poly.push([root_r * a_root_l.cos(), root_r * a_root_l.sin()]);
+        }
 
-        let a_root_l = root_ang0;
-        let a_mid_l = base_ang - half_tooth_ang + involute_offset(flank_mid_r);
-        let a_tip_l = base_ang - half_tooth_ang + involute_offset(outer_r);
-        let a_tip_r = base_ang + half_tooth_ang - involute_offset(outer_r);
-        let a_mid_r = base_ang + half_tooth_ang - involute_offset(flank_mid_r);
-        let a_root_r = base_ang + half_tooth_ang * 1.35;
-
-        for (r, ang) in [
-            (root_r, a_root_l),
-            (flank_mid_r, a_mid_l),
-            (outer_r, a_tip_l),
-            (outer_r, a_tip_r),
-            (flank_mid_r, a_mid_r),
-            (root_r, a_root_r),
-        ] {
+        // Left flank: ascending from flank_start_r to outer_r
+        for k in 0..flank_steps {
+            let frac = (k as f32) / ((flank_steps - 1) as f32);
+            let r = flank_start_r + (outer_r - flank_start_r) * frac;
+            let off = involute_angle(r);
+            let ang = base_ang - (base_half_ang - off);
             poly.push([r * ang.cos(), r * ang.sin()]);
+        }
+
+        // Right flank: descending from outer_r to flank_start_r
+        for k in (0..flank_steps).rev() {
+            let frac = (k as f32) / ((flank_steps - 1) as f32);
+            let r = flank_start_r + (outer_r - flank_start_r) * frac;
+            let off = involute_angle(r);
+            let ang = base_ang + (base_half_ang - off);
+            poly.push([r * ang.cos(), r * ang.sin()]);
+        }
+
+        if has_root_step {
+            let a_root_r = base_ang + root_half_ang;
+            poly.push([root_r * a_root_r.cos(), root_r * a_root_r.sin()]);
         }
     }
 

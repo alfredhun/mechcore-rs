@@ -1,15 +1,18 @@
 //! Pure-Rust CAD / 3D Model to declarative MechCore-RS JSON code-ification (v1.0).
 //!
 //! Inspired by MechVision's `cad-step-textparse` (zero OpenCascade C++ dependency):
-//! - **ISO 10303-21 `.step` / `.stp` pure-text parser**: extracts `PRODUCT`, `CARTESIAN_POINT`,
-//!   `CYLINDRICAL_SURFACE`, and `CIRCLE` entities to synthesize clean, human-editable
-//!   MechCore-RS declarative JSON (`Cylinder`, `PolarHolePattern`, `Box`) preserving real dimensions.
-//! - **`.stl` / `.obj` reverse-engineering**: computes exact bounds and either fits clean
-//!   analytical primitives or emits a zero-UV `ImportMesh` declarative JSON ready for editing & HTML.
+//! - **ISO 10303-21 `.step` / `.stp` heuristic pure-text parser**: extracts `CARTESIAN_POINT`,
+//!   `AXIS2_PLACEMENT_3D`, `CYLINDRICAL_SURFACE`, and `CIRCLE` entities to synthesize clean,
+//!   human-editable MechCore-RS declarative JSON (`Cylinder`, `PolarHolePattern`, `RoundedBox`)
+//!   preserving real bounding dimensions.
+//!   **Note**: STEP parsing is heuristic feature extraction rather than full B-Rep kernel
+//!   evaluation; complex freeform surfaces or non-standard feature trees are approximated.
+//! - **`.stl` / `.obj` reverse-engineering**: computes exact bounds and emits a zero-UV
+//!   `ImportMesh` declarative JSON (with optional `WindingRepair` only when spatially non-watertight).
 
 use crate::io_formats::{import_obj_str, import_stl_bytes};
-use crate::sketch_to_code::{dxf_text_to_code, svg_text_to_code};
 use crate::schema::{AssetDocument, FeatureOp, ImportFormat};
+use crate::sketch_to_code::{dxf_text_to_code, svg_text_to_code};
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -21,16 +24,19 @@ pub struct CadCodeResult {
     pub detected_entities: usize,
     pub detected_cylinders: usize,
     pub detected_circles: usize,
+    pub warnings: Vec<String>,
 }
 
-/// Extracts floating-point numbers from a STEP entity argument substring.
+/// Extracts floating-point numbers from a STEP entity argument substring,
+/// ignoring STEP entity references (`#123`) and single-quoted string literals (`'...'`).
 fn extract_floats(s: &str) -> Vec<f32> {
     let mut out = Vec::new();
     let mut cur = String::new();
-    for ch in s.chars() {
-        if ch.is_ascii_digit() || ch == '.' || ch == '-' || ch == '+' || ch == 'E' || ch == 'e' {
-            cur.push(ch);
-        } else if !cur.is_empty() {
+    let mut in_quote = false;
+    let mut in_ref = false;
+
+    let flush = |cur: &mut String, out: &mut Vec<f32>| {
+        if !cur.is_empty() {
             if let Ok(v) = cur.parse::<f32>() {
                 if v.is_finite() {
                     out.push(v);
@@ -38,11 +44,71 @@ fn extract_floats(s: &str) -> Vec<f32> {
             }
             cur.clear();
         }
+    };
+
+    for ch in s.chars() {
+        if ch == '\'' {
+            flush(&mut cur, &mut out);
+            in_quote = !in_quote;
+            in_ref = false;
+            continue;
+        }
+        if in_quote {
+            continue;
+        }
+        if ch == '#' {
+            flush(&mut cur, &mut out);
+            in_ref = true;
+            continue;
+        }
+        if in_ref {
+            if ch.is_ascii_digit() {
+                continue;
+            }
+            in_ref = false;
+        }
+        if ch.is_ascii_digit() || ch == '.' || ch == '-' || ch == '+' || ch == 'E' || ch == 'e' {
+            cur.push(ch);
+        } else {
+            flush(&mut cur, &mut out);
+        }
     }
-    if !cur.is_empty() {
-        if let Ok(v) = cur.parse::<f32>() {
-            if v.is_finite() {
-                out.push(v);
+    flush(&mut cur, &mut out);
+    out
+}
+
+/// Extracts the leading `#id` integer from a STEP statement (e.g. `#12 = ...` -> `Some(12)`).
+fn parse_step_stmt_id(trimmed: &str) -> Option<u32> {
+    let rest = trimmed.strip_prefix('#')?;
+    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    digits.parse::<u32>().ok()
+}
+
+/// Extracts all `#id` references from a STEP argument substring (ignoring quoted strings).
+fn extract_step_refs(s: &str) -> Vec<u32> {
+    let mut out = Vec::new();
+    let mut in_quote = false;
+    let mut chars = s.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\'' {
+            in_quote = !in_quote;
+            continue;
+        }
+        if in_quote {
+            continue;
+        }
+        if ch == '#' {
+            let mut digits = String::new();
+            while let Some(&d) = chars.peek() {
+                if d.is_ascii_digit() {
+                    digits.push(d);
+                    chars.next();
+                } else {
+                    break;
+                }
+            }
+            if let Ok(id) = digits.parse::<u32>() {
+                out.push(id);
             }
         }
     }
@@ -50,6 +116,11 @@ fn extract_floats(s: &str) -> Vec<f32> {
 }
 
 /// Parses an ISO 10303-21 ASCII `.step` / `.stp` text directly into a declarative `AssetDocument`.
+///
+/// **Warning**: This parser performs lightweight heuristic feature extraction from
+/// `CARTESIAN_POINT`, `AXIS2_PLACEMENT_3D`, `CYLINDRICAL_SURFACE`, and `CIRCLE` entities
+/// (zero OpenCascade dependency). It approximates cylindrical/flanged or prismatic parts rather
+/// than evaluating full B-Rep topology.
 pub fn step_text_to_code(
     step_text: &str,
     asset_id: &str,
@@ -58,8 +129,10 @@ pub fn step_text_to_code(
     let mut min_p = [f32::INFINITY; 3];
     let mut max_p = [f32::NEG_INFINITY; 3];
     let mut point_count = 0usize;
+    let mut point_map: HashMap<u32, [f32; 3]> = HashMap::new();
+    let mut axis_map: HashMap<u32, u32> = HashMap::new();
     let mut cyl_radii: Vec<f32> = Vec::new();
-    let mut circle_radii: Vec<f32> = Vec::new();
+    let mut raw_circles: Vec<(Option<u32>, f32)> = Vec::new();
     let mut entity_count = 0usize;
 
     // Join multi-line STEP statements terminated by `;`
@@ -68,6 +141,7 @@ pub fn step_text_to_code(
         if !trimmed.starts_with('#') {
             continue;
         }
+        let stmt_id = parse_step_stmt_id(trimmed);
         entity_count += 1;
         let upper = trimmed.to_ascii_uppercase();
 
@@ -78,13 +152,24 @@ pub fn step_text_to_code(
                     if r_idx > l_idx {
                         let nums = extract_floats(&args[l_idx + 1..r_idx]);
                         if nums.len() >= 3 {
+                            let pt = [nums[0], nums[1], nums[2]];
                             for k in 0..3 {
-                                min_p[k] = min_p[k].min(nums[k]);
-                                max_p[k] = max_p[k].max(nums[k]);
+                                min_p[k] = min_p[k].min(pt[k]);
+                                max_p[k] = max_p[k].max(pt[k]);
+                            }
+                            if let Some(id) = stmt_id {
+                                point_map.insert(id, pt);
                             }
                             point_count += 1;
                         }
                     }
+                }
+            }
+        } else if let Some(pos) = upper.find("AXIS2_PLACEMENT_3D") {
+            if let Some(id) = stmt_id {
+                let refs = extract_step_refs(&trimmed[pos..]);
+                if let Some(&pt_ref) = refs.first() {
+                    axis_map.insert(id, pt_ref);
                 }
             }
         } else if let Some(pos) = upper.find("CYLINDRICAL_SURFACE") {
@@ -95,10 +180,12 @@ pub fn step_text_to_code(
                 }
             }
         } else if let Some(pos) = upper.find("CIRCLE(") {
-            let nums = extract_floats(&trimmed[pos..]);
+            let sub = &trimmed[pos..];
+            let nums = extract_floats(sub);
             if let Some(&r) = nums.last() {
                 if r > 0.1 && r < 100_000.0 {
-                    circle_radii.push(r);
+                    let placement_ref = extract_step_refs(sub).into_iter().next();
+                    raw_circles.push((placement_ref, r));
                 }
             }
         }
@@ -106,6 +193,32 @@ pub fn step_text_to_code(
 
     if point_count == 0 {
         return Err("STEP text contained no valid CARTESIAN_POINT entities".to_string());
+    }
+
+    // Deduplicate top/bottom paired CIRCLE caps sharing the same (x, y, radius) at different Z heights.
+    let mut seen_caps: HashMap<(i64, i64, i64), f32> = HashMap::new();
+    let mut circle_radii: Vec<f32> = Vec::with_capacity(raw_circles.len());
+    for &(placement_ref, r) in &raw_circles {
+        let resolved_pt = placement_ref.and_then(|ref_id| {
+            let pt_id = axis_map.get(&ref_id).copied().unwrap_or(ref_id);
+            point_map.get(&pt_id).copied()
+        });
+        if let Some([x, y, z]) = resolved_pt {
+            let key = (
+                (x * 100.0).round() as i64,
+                (y * 100.0).round() as i64,
+                (r * 100.0).round() as i64,
+            );
+            if let Some(&prev_z) = seen_caps.get(&key) {
+                if (prev_z - z).abs() > 1e-2 {
+                    // Paired top/bottom cap of the same through-hole or boss; skip duplicate
+                    continue;
+                }
+            } else {
+                seen_caps.insert(key, z);
+            }
+        }
+        circle_radii.push(r);
     }
 
     let size = [
@@ -140,7 +253,7 @@ pub fn step_text_to_code(
             material: Some(mat_name.clone()),
         });
 
-        // Detect repeated small bolt-hole cylinders (fallback to CIRCLE entities if needed)
+        // Detect repeated small bolt-hole cylinders (fallback to deduplicated CIRCLE entities if needed)
         let mut small_holes: Vec<f32> = cyl_radii
             .iter()
             .copied()
@@ -173,7 +286,9 @@ pub fn step_text_to_code(
         ops.push(FeatureOp::RoundedBox {
             id: "step_main_body".to_string(),
             size,
-            fillet_radius: (size[0].min(size[1]).min(size[2]) * 0.04).clamp(0.05, 8.0).min(size[0].min(size[1]).min(size[2]) * 0.25),
+            fillet_radius: (size[0].min(size[1]).min(size[2]) * 0.04)
+                .clamp(0.05, 8.0)
+                .min(size[0].min(size[1]).min(size[2]) * 0.25),
             bevel_segments: 2,
             center,
             attach_on: None,
@@ -192,6 +307,9 @@ pub fn step_text_to_code(
         explode_factor: 0.0,
         strict_topology: false,
         part_anchors: HashMap::new(),
+        part_anchor_axes: std::collections::HashMap::new(),
+        assertions: Vec::new(),
+        allow_contact: Vec::new(),
         part_densities: HashMap::new(),
     };
     doc.validate()?;
@@ -202,21 +320,14 @@ pub fn step_text_to_code(
         detected_entities: entity_count,
         detected_cylinders: cyl_radii.len(),
         detected_circles: circle_radii.len(),
+        warnings: vec![
+            "STEP parsing uses heuristic feature extraction (CARTESIAN_POINT / CYLINDRICAL_SURFACE / CIRCLE); verify synthesized primitives against the source CAD model.".to_string(),
+        ],
     })
 }
 
 fn is_mesh_watertight(mesh: &crate::mesh::Mesh) -> bool {
-    if mesh.triangle_count() == 0 {
-        return false;
-    }
-    let mut edges: HashMap<(u32, u32), u32> = HashMap::new();
-    for tri in mesh.indices.chunks_exact(3) {
-        for &(a, b) in &[(tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])] {
-            let key = if a < b { (a, b) } else { (b, a) };
-            *edges.entry(key).or_insert(0) += 1;
-        }
-    }
-    edges.values().all(|&c| c == 2)
+    crate::inspect::audit_mesh_topology(mesh, mesh.indices.len(), 0, &[]).is_watertight
 }
 
 /// Converts a `.step`/`.stp`, `.stl`, or `.obj` CAD file on disk into declarative MechCore-RS JSON.
@@ -280,14 +391,19 @@ pub fn cad_file_to_code(
                 explode_factor: 0.0,
                 strict_topology: false,
                 part_anchors: HashMap::new(),
-        part_densities: HashMap::new(),
+                part_anchor_axes: std::collections::HashMap::new(),
+                assertions: Vec::new(),
+                allow_contact: Vec::new(),
+                part_densities: HashMap::new(),
             };
+            doc.validate()?;
             Ok(CadCodeResult {
                 document: doc,
                 source_format: "STL".to_string(),
                 detected_entities: tris,
                 detected_cylinders: 0,
                 detected_circles: 0,
+                warnings: Vec::new(),
             })
         }
         "obj" => {
@@ -329,14 +445,19 @@ pub fn cad_file_to_code(
                 explode_factor: 0.0,
                 strict_topology: false,
                 part_anchors: HashMap::new(),
-        part_densities: HashMap::new(),
+                part_anchor_axes: std::collections::HashMap::new(),
+                assertions: Vec::new(),
+                allow_contact: Vec::new(),
+                part_densities: HashMap::new(),
             };
+            doc.validate()?;
             Ok(CadCodeResult {
                 document: doc,
                 source_format: "OBJ".to_string(),
                 detected_entities: tris,
                 detected_cylinders: 0,
                 detected_circles: 0,
+                warnings: Vec::new(),
             })
         }
         "dxf" => {

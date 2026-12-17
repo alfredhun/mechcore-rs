@@ -33,7 +33,7 @@ pub fn compute_vertex_curvatures(mesh: &mut Mesh) {
         return;
     }
 
-    // Build topological neighbor lists from triangle indices
+    // Build deduplicated topological neighbor lists from triangle indices
     let mut neighbors: Vec<Vec<u32>> = vec![Vec::new(); v_count];
     for tri in mesh.indices.chunks_exact(3) {
         let (a, b, c) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
@@ -45,6 +45,10 @@ pub fn compute_vertex_curvatures(mesh: &mut Mesh) {
             neighbors[c].push(tri[0]);
             neighbors[c].push(tri[1]);
         }
+    }
+    for nb_list in &mut neighbors {
+        nb_list.sort_unstable();
+        nb_list.dedup();
     }
 
     // Group spatially coincident vertices so hard-edge normal splits still report high curvature
@@ -60,7 +64,12 @@ pub fn compute_vertex_curvatures(mesh: &mut Mesh) {
     let normals = &mesh.normals;
 
     let calc_one = |i: usize| -> f32 {
-        let ni = Vec3::from_array(normals[i]).normalize_or_zero();
+        let ni = normals
+            .get(i)
+            .copied()
+            .map(Vec3::from_array)
+            .unwrap_or(Vec3::Z)
+            .normalize_or_zero();
         let pi = Vec3::from_array(positions[i]);
 
         // 1. Smooth topological curvature from adjacent triangle vertices
@@ -68,7 +77,12 @@ pub fn compute_vertex_curvatures(mesh: &mut Mesh) {
         let mut smooth_cnt = 0u32;
         for &nb in &neighbors[i] {
             let nb_idx = nb as usize;
-            let nj = Vec3::from_array(normals[nb_idx]).normalize_or_zero();
+            let nj = normals
+                .get(nb_idx)
+                .copied()
+                .map(Vec3::from_array)
+                .unwrap_or(Vec3::Z)
+                .normalize_or_zero();
             let pj = Vec3::from_array(positions[nb_idx]);
             let edge_len = (pj - pi).length();
             if edge_len > 1e-5 {
@@ -89,7 +103,12 @@ pub fn compute_vertex_curvatures(mesh: &mut Mesh) {
             for &other in group {
                 let o_idx = other as usize;
                 if o_idx != i {
-                    let no = Vec3::from_array(normals[o_idx]).normalize_or_zero();
+                    let no = normals
+                        .get(o_idx)
+                        .copied()
+                        .map(Vec3::from_array)
+                        .unwrap_or(Vec3::Z)
+                        .normalize_or_zero();
                     let dihedral = (1.0 - ni.dot(no).clamp(-1.0, 1.0)) * 0.5;
                     sharp_curv = sharp_curv.max(dihedral.sqrt());
                 }
@@ -100,7 +119,11 @@ pub fn compute_vertex_curvatures(mesh: &mut Mesh) {
     };
 
     #[cfg(feature = "parallel")]
-    let curvatures: Vec<f32> = (0..v_count).into_par_iter().map(calc_one).collect();
+    let curvatures: Vec<f32> = if v_count < 4096 {
+        (0..v_count).map(calc_one).collect()
+    } else {
+        (0..v_count).into_par_iter().with_min_len(512).map(calc_one).collect()
+    };
 
     #[cfg(not(feature = "parallel"))]
     let curvatures: Vec<f32> = (0..v_count).map(calc_one).collect();

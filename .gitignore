@@ -1,5 +1,33 @@
-/target/
+# Rust / WASM build outputs
+/target
+/web/pkg/
+/packages/mechcore-3d/pkg/
+/packages/mechcore-3d/pkg-edge/
+/packages/mechcore-3d/node_modules/
+
+# Local compiled binaries & local machine MCP config
+/mechcore.exe
+*.exe
 *.exe.old
+/mcp_config.local.json
+
+# OS & log files
 *.log
 .DS_Store
 Thumbs.db
+
+# Generated CAD / preview artifacts in repository root (keep examples/ tracked)
+/*.step
+/*.stp
+/*.stl
+/*.glb
+/*.3mf
+/*.mcb
+/*.urdf
+/*.svg
+/*.png
+/*.jpg
+/*.bmp
+/*.html
+!test_asm.html
+

@@ -5,7 +5,7 @@
 
 use crate::schema::{
     AssetDocument, AttachConstraint, AttachFace, Axis3, BooleanKind, FeatureOp, LoftSection,
-    ProceduralScatter,
+    MirrorPlane, ProceduralScatter,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -162,7 +162,12 @@ pub fn instantiate_jig(name: &str, params: &Value) -> Result<AssetDocument, Stri
             let bore_r = f32_param(params, "bore_radius", 25.0);
             let thickness = f32_param(params, "thickness", 18.0);
             let bolt_count = u32_param(params, "bolt_count", 4);
-            let bcr = f32_param(params, "bolt_circle_radius", outer_r * 0.7575);
+            let default_bcr = if (outer_r - 82.5).abs() < 1e-3 {
+                62.5
+            } else {
+                outer_r * (62.5 / 82.5)
+            };
+            let bcr = f32_param(params, "bolt_circle_radius", default_bcr);
             let hole_r = f32_param(params, "bolt_hole_radius", 9.0);
             let with_rf = bool_param(params, "with_raised_face", true);
             let preset = str_param(params, "material_preset", "brushed_steel");
@@ -190,22 +195,39 @@ pub fn instantiate_jig(name: &str, params: &Value) -> Result<AssetDocument, Stri
             ];
 
             if with_rf {
-                let rf_r = (bore_r + bcr - hole_r) * 0.5;
-                ops.push(FeatureOp::Torus {
-                    id: "raised_face_bevel".to_string(),
-                    major_radius: rf_r.max(bore_r + 3.0),
-                    minor_radius: 1.5,
-                    major_segments: 24,
-                    minor_segments: 6,
-                    center: [0.0, 0.0, 0.0],
-                    attach_on: Some(AttachConstraint {
-                        target_id: "flange_disc".to_string(),
-                        face: AttachFace::Top,
-                        offset: [0.0, 0.0, -1.5],
-                    }),
-                    color: None,
-                    material: None,
-                });
+                let rf_height = 2.0;
+                let rf_r = (bcr - hole_r - 2.0).max(bore_r + 3.0);
+                if bore_r > 0.0 && rf_r > bore_r {
+                    ops.push(FeatureOp::Revolve {
+                        id: "raised_face".to_string(),
+                        profile: vec![
+                            [bore_r, 0.0],
+                            [rf_r, 0.0],
+                            [rf_r, rf_height],
+                            [bore_r, rf_height],
+                        ],
+                        segments: 48,
+                        axis: Axis3::Z,
+                        center: [0.0, 0.0, thickness],
+                        color: None,
+                        material: None,
+                    });
+                } else {
+                    ops.push(FeatureOp::Cylinder {
+                        id: "raised_face".to_string(),
+                        radius: rf_r,
+                        height: rf_height,
+                        segments: 48,
+                        center: [0.0, 0.0, 0.0],
+                        attach_on: Some(AttachConstraint {
+                            target_id: "flange_disc".to_string(),
+                            face: AttachFace::Top,
+                            offset: [0.0, 0.0, 0.0],
+                        }),
+                        color: None,
+                        material: None,
+                    });
+                }
             }
 
             AssetDocument {
@@ -218,6 +240,9 @@ pub fn instantiate_jig(name: &str, params: &Value) -> Result<AssetDocument, Stri
                 explode_factor: 0.0,
                 strict_topology: false,
                 part_anchors: std::collections::HashMap::new(),
+                part_anchor_axes: std::collections::HashMap::new(),
+                assertions: Vec::new(),
+                allow_contact: Vec::new(),
                 part_densities: std::collections::HashMap::new(),
             }
         }
@@ -277,6 +302,9 @@ pub fn instantiate_jig(name: &str, params: &Value) -> Result<AssetDocument, Stri
                 explode_factor: 0.0,
                 strict_topology: false,
                 part_anchors: std::collections::HashMap::new(),
+                part_anchor_axes: std::collections::HashMap::new(),
+                assertions: Vec::new(),
+                allow_contact: Vec::new(),
                 part_densities: std::collections::HashMap::new(),
             }
         }
@@ -287,6 +315,9 @@ pub fn instantiate_jig(name: &str, params: &Value) -> Result<AssetDocument, Stri
             let fins = u32_param(params, "fin_count", 16).max(4);
             let sr = f32_param(params, "shaft_radius", 14.0);
             let sl = f32_param(params, "shaft_length", 48.0);
+            let end_bell_h = (l * 0.14).clamp(12.0, 28.0);
+            // cooling_fin_0 extends radially to r + 5.0 + 7.0 = r + 12.0; place terminal_box outside it
+            let terminal_box_clearance = 12.5;
             AssetDocument {
                 asset_id,
                 units: "mm".to_string(),
@@ -301,6 +332,20 @@ pub fn instantiate_jig(name: &str, params: &Value) -> Result<AssetDocument, Stri
                         center: [0.0, 0.0, l * 0.5],
                         attach_on: None,
                         color: Some([56, 66, 78]),
+                        material: Some("dark_carbon".to_string()),
+                    },
+                    FeatureOp::Cylinder {
+                        id: "rear_end_bell".to_string(),
+                        radius: r * 0.94,
+                        height: end_bell_h,
+                        segments: 32,
+                        center: [0.0, 0.0, 0.0],
+                        attach_on: Some(AttachConstraint {
+                            target_id: "stator_body".to_string(),
+                            face: AttachFace::Bottom,
+                            offset: [0.0, 0.0, 0.0],
+                        }),
+                        color: Some([50, 58, 70]),
                         material: Some("dark_carbon".to_string()),
                     },
                     FeatureOp::Box {
@@ -341,7 +386,7 @@ pub fn instantiate_jig(name: &str, params: &Value) -> Result<AssetDocument, Stri
                         attach_on: Some(AttachConstraint {
                             target_id: "stator_body".to_string(),
                             face: AttachFace::Right,
-                            offset: [4.0, 0.0, 0.0],
+                            offset: [terminal_box_clearance, 0.0, 0.0],
                         }),
                         color: Some([48, 56, 66]),
                         material: Some("anodized_aluminum".to_string()),
@@ -351,6 +396,9 @@ pub fn instantiate_jig(name: &str, params: &Value) -> Result<AssetDocument, Stri
                 explode_factor: 0.0,
                 strict_topology: false,
                 part_anchors: std::collections::HashMap::new(),
+                part_anchor_axes: std::collections::HashMap::new(),
+                assertions: Vec::new(),
+                allow_contact: Vec::new(),
                 part_densities: std::collections::HashMap::new(),
             }
         }
@@ -360,6 +408,18 @@ pub fn instantiate_jig(name: &str, params: &Value) -> Result<AssetDocument, Stri
             let d = f32_param(params, "depth", 160.0);
             let h = f32_param(params, "height", 120.0);
             let wt = f32_param(params, "wall_thickness", 6.0);
+            let glass_w = w * 0.52;
+            let led_w = (w * 0.08).clamp(6.0, 18.0);
+            let led_clearance = (w * 0.03).clamp(4.0, 12.0);
+            let led_x = glass_w * 0.5 + led_clearance + led_w * 0.5;
+
+            let fin_depth = 8.0;
+            let fin_thick = 4.0;
+            let fin_h = h * 0.65;
+            let fin_count = 5u32;
+            let fin_span = d * 0.65;
+            let fin_step = fin_span / ((fin_count - 1) as f32);
+
             AssetDocument {
                 asset_id,
                 units: "mm".to_string(),
@@ -392,25 +452,47 @@ pub fn instantiate_jig(name: &str, params: &Value) -> Result<AssetDocument, Stri
                     },
                     FeatureOp::Box {
                         id: "display_glass".to_string(),
-                        size: [w * 0.52, 4.0, h * 0.45],
-                        center: [0.0, -d * 0.5 - 1.5, h * 0.55],
+                        size: [glass_w, 4.0, h * 0.45],
+                        center: [0.0, -d * 0.5 - 2.0, h * 0.55],
                         attach_on: None,
                         color: Some([18, 28, 40]),
                         material: Some("tinted_glass".to_string()),
                     },
                     FeatureOp::Box {
                         id: "status_led".to_string(),
-                        size: [18.0, 4.0, 6.0],
-                        center: [w * 0.34, -d * 0.5 - 1.5, h * 0.72],
+                        size: [led_w, 4.0, 6.0],
+                        center: [led_x, -d * 0.5 - 2.0, h * 0.72],
                         attach_on: None,
                         color: Some([48, 240, 110]),
                         material: Some("emissive_led".to_string()),
+                    },
+                    FeatureOp::Box {
+                        id: "side_fin_0".to_string(),
+                        size: [fin_depth, fin_thick, fin_h],
+                        center: [w * 0.5 + fin_depth * 0.5, -fin_span * 0.5, h * 0.5],
+                        attach_on: None,
+                        color: Some([158, 166, 176]),
+                        material: Some("anodized_aluminum".to_string()),
+                    },
+                    FeatureOp::LinearArray {
+                        id: "cooling_fins_right".to_string(),
+                        source_id: "side_fin_0".to_string(),
+                        count: fin_count,
+                        step: [0.0, fin_step, 0.0],
+                    },
+                    FeatureOp::Mirror {
+                        id: "cooling_fins_left".to_string(),
+                        source_id: "cooling_fins_right".to_string(),
+                        plane: MirrorPlane::YZ,
                     },
                 ],
                 assembly: Vec::new(),
                 explode_factor: 0.0,
                 strict_topology: false,
                 part_anchors: std::collections::HashMap::new(),
+                part_anchor_axes: std::collections::HashMap::new(),
+                assertions: Vec::new(),
+                allow_contact: Vec::new(),
                 part_densities: std::collections::HashMap::new(),
             }
         }
@@ -420,45 +502,64 @@ pub fn instantiate_jig(name: &str, params: &Value) -> Result<AssetDocument, Stri
             let z = u32_param(params, "teeth", 20);
             let th = f32_param(params, "thickness", 18.0);
             let bore = f32_param(params, "bore_radius", 10.0);
+            if m <= 0.0 || z < 6 || th <= 0.0 {
+                return Err(format!(
+                    "spur_gear requires module > 0, teeth >= 6, thickness > 0 (got m={m}, z={z}, h={th})"
+                ));
+            }
+            let pitch_r = 0.5 * m * (z as f32);
+            let root_r = (pitch_r - 1.25 * m).max(0.2 * pitch_r);
+            if bore > 0.0 && bore >= root_r - 1.0 {
+                return Err(format!(
+                    "spur_gear bore_radius ({bore:.2}) must be < root_r - 1.0 ({:.2})",
+                    root_r - 1.0
+                ));
+            }
+
+            let mut ops = vec![FeatureOp::InvoluteGear {
+                id: "gear_blank".to_string(),
+                module: m,
+                teeth: z,
+                thickness: th,
+                pressure_angle_deg: 20.0,
+                center: [0.0, 0.0, th * 0.5],
+                attach_on: None,
+                color: Some([188, 194, 200]),
+                material: Some("brushed_steel".to_string()),
+            }];
+            if bore > 0.0 {
+                ops.push(FeatureOp::Cylinder {
+                    id: "bore_cutter".to_string(),
+                    radius: bore,
+                    height: th + 8.0,
+                    segments: 20,
+                    center: [0.0, 0.0, th * 0.5],
+                    attach_on: None,
+                    color: None,
+                    material: None,
+                });
+                ops.push(FeatureOp::Boolean {
+                    id: "spur_gear_final".to_string(),
+                    op: BooleanKind::Subtract,
+                    target_id: "gear_blank".to_string(),
+                    tool_id: "bore_cutter".to_string(),
+                    consume_operands: true,
+                });
+            }
+
             AssetDocument {
                 asset_id,
                 units: "mm".to_string(),
                 coordinate_system: "right_handed_z_up".to_string(),
                 material_preset: "brushed_steel".to_string(),
-                ops: vec![
-                    FeatureOp::InvoluteGear {
-                        id: "gear_blank".to_string(),
-                        module: m,
-                        teeth: z,
-                        thickness: th,
-                        pressure_angle_deg: 20.0,
-                        center: [0.0, 0.0, th * 0.5],
-                        attach_on: None,
-                        color: Some([188, 194, 200]),
-                        material: Some("brushed_steel".to_string()),
-                    },
-                    FeatureOp::Cylinder {
-                        id: "bore_cutter".to_string(),
-                        radius: bore,
-                        height: th + 8.0,
-                        segments: 20,
-                        center: [0.0, 0.0, th * 0.5],
-                        attach_on: None,
-                        color: None,
-                        material: None,
-                    },
-                    FeatureOp::Boolean {
-                        id: "spur_gear_final".to_string(),
-                        op: BooleanKind::Subtract,
-                        target_id: "gear_blank".to_string(),
-                        tool_id: "bore_cutter".to_string(),
-                        consume_operands: true,
-                    },
-                ],
+                ops,
                 assembly: Vec::new(),
                 explode_factor: 0.0,
                 strict_topology: false,
                 part_anchors: std::collections::HashMap::new(),
+                part_anchor_axes: std::collections::HashMap::new(),
+                assertions: Vec::new(),
+                allow_contact: Vec::new(),
                 part_densities: std::collections::HashMap::new(),
             }
         }
@@ -467,6 +568,18 @@ pub fn instantiate_jig(name: &str, params: &Value) -> Result<AssetDocument, Stri
             let len = f32_param(params, "length", 320.0);
             let jr = f32_param(params, "joint_radius", 42.0);
             let jw = f32_param(params, "joint_width", 64.0);
+            if jr <= 0.0 || jw <= 0.0 || len <= 0.0 {
+                return Err(
+                    "robot_arm_link requires positive length, joint_radius, and joint_width"
+                        .to_string(),
+                );
+            }
+            let min_len = jr * 1.8 + 1.0;
+            if len <= min_len {
+                return Err(format!(
+                    "robot_arm_link length ({len:.2}) must exceed joint clearance minimum ({min_len:.2})"
+                ));
+            }
             AssetDocument {
                 asset_id,
                 units: "mm".to_string(),
@@ -528,6 +641,9 @@ pub fn instantiate_jig(name: &str, params: &Value) -> Result<AssetDocument, Stri
                 explode_factor: 0.0,
                 strict_topology: false,
                 part_anchors: std::collections::HashMap::new(),
+                part_anchor_axes: std::collections::HashMap::new(),
+                assertions: Vec::new(),
+                allow_contact: Vec::new(),
                 part_densities: std::collections::HashMap::new(),
             }
         }
@@ -592,7 +708,7 @@ pub fn instantiate_jig(name: &str, params: &Value) -> Result<AssetDocument, Stri
                         serration_freq: 6.0,
                         fold_angle_deg: 24.0,
                         curl_deg: 18.0,
-                        length_segments: 6,
+                        length_segments: 16,
                         color: Some(leaf_color),
                     },
                     FeatureOp::InstancedScatter {
@@ -620,6 +736,9 @@ pub fn instantiate_jig(name: &str, params: &Value) -> Result<AssetDocument, Stri
                 explode_factor: 0.0,
                 strict_topology: false,
                 part_anchors: std::collections::HashMap::new(),
+                part_anchor_axes: std::collections::HashMap::new(),
+                assertions: Vec::new(),
+                allow_contact: Vec::new(),
                 part_densities: std::collections::HashMap::new(),
             }
         }

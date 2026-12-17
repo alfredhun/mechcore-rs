@@ -1,7 +1,7 @@
 //! Self-contained interactive single-file HTML exporter (v1.0, inspired by MechVision html_exporter.py).
 //!
 //! Embeds the ultra-compact `.mcb` (`MCB1`) zero-texture binary as Base64 along with a pure-JS
-//! MCB1 decoder, 16 zero-texture industrial PBR materials, 5 studio lighting presets, interactive
+//! MCB1 decoder, 19 zero-texture industrial PBR materials, 5 studio lighting presets, interactive
 //! OrbitControls, live cross-section cutaway slider, BOM/Mass/CoM HUD, and STL/GLB download.
 //! Double-click to open directly in any modern browser — zero local HTTP server needed.
 
@@ -47,7 +47,17 @@ pub fn export_standalone_html(
     lighting_preset: &str,
 ) -> String {
     let mcb = serialize_mcb(scene);
-    let mcb_b64 = base64_encode(&mcb);
+    export_standalone_html_with_mcb(scene, report, lighting_preset, &mcb)
+}
+
+/// Exports a standalone `.html` file using a pre-serialized `.mcb` buffer (avoids duplicate serialization).
+pub fn export_standalone_html_with_mcb(
+    scene: &CompiledScene,
+    report: &InspectionReport,
+    lighting_preset: &str,
+    mcb: &[u8],
+) -> String {
+    let mcb_b64 = base64_encode(mcb);
     let title = escape_html(&scene.asset_id);
     let preset = match lighting_preset {
         "automotive_showroom" | "outdoor_sun" | "interior_warm" | "dramatic_rim" => lighting_preset,
@@ -77,7 +87,10 @@ pub fn export_standalone_html(
         })).collect::<Vec<_>>()
     })
     .to_string()
-    .replace("</script>", "<\\/script>");
+    .replace('<', "\\u003c")
+    .replace('>', "\\u003e")
+    .replace('\u{2028}', "\\u2028")
+    .replace('\u{2029}', "\\u2029");
 
     format!(
         r##"<!DOCTYPE html>
@@ -119,7 +132,7 @@ pub fn export_standalone_html(
   <canvas id="viewport"></canvas>
   <div id="hud">
     <h1>{title}</h1>
-    <div class="sub">MechCore-RS v1.1 · 零贴图纯代码交互视口 (UV = 0)</div>
+    <div class="sub">MechCore-RS v1.5.7 · 零贴图纯代码交互视口 (UV = 0)</div>
     <div class="ctrl">
       <label><span>影棚光影预设</span></label>
       <select id="sel-light">
@@ -149,9 +162,15 @@ pub fn export_standalone_html(
   <script type="module">
     let THREE = null, OrbitControls = null;
     try {{
-      THREE = await import("three");
-      OrbitControls = (await import("three/addons/controls/OrbitControls.js")).OrbitControls;
+      const withTimeout = (p, ms) => Promise.race([
+        p,
+        new Promise((_, rej) => setTimeout(() => rej(new Error("CDN timeout")), ms)),
+      ]);
+      THREE = await withTimeout(import("three"), 2500);
+      OrbitControls = (await withTimeout(import("three/addons/controls/OrbitControls.js"), 2500)).OrbitControls;
     }} catch (_offlineErr) {{
+      THREE = null;
+      OrbitControls = null;
       // Air-gapped / offline fallback activates built-in WebGL2 renderer below
     }}
 
@@ -279,7 +298,15 @@ pub fn export_standalone_html(
       }}
     }}
 
-    if (!THREE) {{
+    document.getElementById("stats").innerHTML = [
+      ["尺寸 (mm)", META.size_mm.map(v => v.toFixed(0)).join("×")],
+      ["质量 / 体积", `${{META.mass_kg.toFixed(2)}} kg / ${{META.volume_cm3.toFixed(0)}} cm³`],
+      ["顶点 / 面数", `${{META.vertices.toLocaleString()}} / ${{META.triangles.toLocaleString()}}`],
+      ["MCB / BOM", `${{(META.mcb_bytes/1024).toFixed(1)}} KB / ${{META.bom_count}} 类`],
+      ["水密 / UV", `${{META.watertight ? "是" : "近似"}} / 0 UV`],
+    ].map(([k, v]) => `<span class="k">${{k}}</span><span class="v">${{v}}</span>`).join("");
+
+    if (!THREE || !OrbitControls) {{
       // Zero-CDN Pure Offline WebGL2 Fallback Renderer
       const gl = canvas.getContext("webgl2", {{ antialias: true }});
       if (gl) {{
@@ -315,9 +342,16 @@ pub fn export_standalone_html(
         canvas.addEventListener("wheel", e => {{ dist = Math.max(gSpan * 0.3, dist * (1 + e.deltaY * 0.001)); }});
         document.getElementById("rng-clip").addEventListener("input", e => {{ const t = Number(e.target.value)/100; clipY = t >= 0.999 ? 1e9 : data.aabbMin[1] + t * (data.aabbMax[1] - data.aabbMin[1]); document.getElementById("lbl-clip").textContent = t >= 0.999 ? "关闭" : (t*100).toFixed(0)+"%"; }});
         document.getElementById("rng-exp").addEventListener("input", e => {{ const f = Number(e.target.value)/100; document.getElementById("lbl-exp").textContent = (f*100).toFixed(0)+"%"; applyExplodeToArray(data.positions, f); gl.bindBuffer(gl.ARRAY_BUFFER, posBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data.positions); }});
+        document.getElementById("btn-reset").addEventListener("click", () => {{ yaw = 0.75; pitch = 0.45; dist = gSpan * 1.65; }});
+        canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+        gl.viewport(0, 0, canvas.width, canvas.height);
         const renderOffline = () => {{
-          canvas.width = window.innerWidth; canvas.height = window.innerHeight;
-          gl.viewport(0, 0, canvas.width, canvas.height); gl.enable(gl.DEPTH_TEST);
+          const w = window.innerWidth, h = window.innerHeight;
+          if (canvas.width !== w || canvas.height !== h) {{
+            canvas.width = w; canvas.height = h;
+            gl.viewport(0, 0, w, h);
+          }}
+          gl.enable(gl.DEPTH_TEST);
           gl.clearColor(0.05, 0.07, 0.09, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
           const asp = canvas.width / Math.max(1, canvas.height), f = 1 / Math.tan(Math.PI / 8), near = gSpan * 0.01, far = gSpan * 20;
           const ex = gCenter[0] + dist * Math.cos(pitch) * Math.cos(yaw), ey = gCenter[1] + dist * Math.cos(pitch) * Math.sin(yaw), ez = gCenter[2] + dist * Math.sin(pitch);
@@ -356,8 +390,10 @@ pub fn export_standalone_html(
       return new THREE.ShaderMaterial({{
         uniforms,
         vertexShader: `
+          uniform vec3 uLightDir1; uniform vec3 uLightDir2;
           attribute vec3 aColor; attribute float aCurvature; attribute float aMatId;
           varying vec3 vNormal; varying vec3 vViewPos; varying vec3 vColor;
+          varying vec3 vLightDir1; varying vec3 vLightDir2;
           varying float vCurvature; varying float vMatId; varying float vWorldY;
           void main() {{
             vCurvature = aCurvature; vMatId = aMatId;
@@ -372,13 +408,16 @@ pub fn export_standalone_html(
               vNormal = normalize(normalMatrix * normal);
               vColor = aColor;
             #endif
+            vLightDir1 = normalize(mat3(viewMatrix) * uLightDir1);
+            vLightDir2 = normalize(mat3(viewMatrix) * uLightDir2);
             vWorldY = wp.y; vViewPos = -mvPos.xyz;
             gl_Position = projectionMatrix * mvPos;
           }}
         `,
         fragmentShader: `
-          uniform vec3 uLightDir1; uniform vec3 uLightDir2; uniform float uAmb; uniform float uClipY;
+          uniform float uAmb; uniform float uClipY;
           varying vec3 vNormal; varying vec3 vViewPos; varying vec3 vColor;
+          varying vec3 vLightDir1; varying vec3 vLightDir2;
           varying float vCurvature; varying float vMatId; varying float vWorldY;
           void main() {{
             if (vWorldY > uClipY) discard;
@@ -388,6 +427,8 @@ pub fn export_standalone_html(
               N = -N;
             }}
             vec3 V = normalize(vViewPos);
+            vec3 L1 = normalize(vLightDir1);
+            vec3 L2 = normalize(vLightDir2);
             int mid = int(vMatId + 0.5);
             if (mid == 7) {{ gl_FragColor = vec4(vColor * 1.35, 1.0); return; }}
             float sp = 48.0, sk = 0.55, wk = 0.40, fk = 0.18;
@@ -407,9 +448,10 @@ pub fn export_standalone_html(
             else if (mid == 15) {{ sp=88.0; sk=0.76; wk=0.26; fk=0.30; }}
             else if (mid == 16) {{ sp=10.0; sk=0.08; wk=0.08; fk=0.05; }}
             else if (mid == 17) {{ sp=18.0; sk=0.14; wk=0.05; fk=0.10; }}
-            float d1 = max(dot(N, uLightDir1), 0.0);
-            float d2 = max(dot(N, uLightDir2), 0.0) * 0.40;
-            vec3 H = normalize(uLightDir1 + V);
+            else if (mid == 18) {{ sp=6.0; sk=0.04; wk=0.04; fk=0.03; }}
+            float d1 = max(dot(N, L1), 0.0);
+            float d2 = max(dot(N, L2), 0.0) * 0.40;
+            vec3 H = normalize(L1 + V);
             float spec = pow(max(dot(N, H), 0.0), sp) * sk;
             float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0) * fk;
             float wear = smoothstep(0.45, 0.92, vCurvature);
@@ -522,14 +564,6 @@ pub fn export_standalone_html(
       mats.forEach((m) => {{ m.wireframe = !m.wireframe; }});
     }});
     document.getElementById("btn-reset").addEventListener("click", resetCamera);
-
-    document.getElementById("stats").innerHTML = [
-      ["尺寸 (mm)", META.size_mm.map(v => v.toFixed(0)).join("×")],
-      ["质量 / 体积", `${{META.mass_kg.toFixed(2)}} kg / ${{META.volume_cm3.toFixed(0)}} cm³`],
-      ["顶点 / 面数", `${{META.vertices.toLocaleString()}} / ${{META.triangles.toLocaleString()}}`],
-      ["MCB / BOM", `${{(META.mcb_bytes/1024).toFixed(1)}} KB / ${{META.bom_count}} 类`],
-      ["水密 / UV", `${{META.watertight ? "是" : "近似"}} / 0 UV`],
-    ].map(([k, v]) => `<span class="k">${{k}}</span><span class="v">${{v}}</span>`).join("");
 
     window.addEventListener("resize", () => {{
       camera.aspect = window.innerWidth / window.innerHeight;

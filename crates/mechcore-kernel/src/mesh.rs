@@ -1,4 +1,4 @@
-//! Zero-texture mesh and scene data structures (v0.3).
+//! Zero-texture mesh and scene data structures (v1.5.7).
 //!
 //! Zero-Texture Mandate: This module intentionally contains NO UV (`TEXCOORD_0`)
 //! fields or texture references. Procedural shading relies exclusively on
@@ -7,7 +7,7 @@
 
 use crate::assembly::BomEntry;
 use crate::inspect::PartBounds;
-use glam::Vec3;
+use glam::{Quat, Vec3};
 
 /// Pure procedural mesh container with strictly zero UV coordinates.
 #[derive(Debug, Clone, Default)]
@@ -66,7 +66,8 @@ impl Mesh {
         color: [u8; 3],
         material_id: u8,
     ) -> u32 {
-        let idx = self.positions.len() as u32;
+        let idx = u32::try_from(self.positions.len())
+            .expect("Mesh vertex count exceeds u32::MAX");
         self.positions.push(pos);
         self.normals.push(normal);
         self.colors.push(color);
@@ -88,39 +89,84 @@ impl Mesh {
         self.indices.push(c);
     }
 
+    /// Pre-allocates vertex and index capacity to avoid repeated reallocations
+    /// when assembling large scenes.
+    pub fn reserve(&mut self, additional_verts: usize, additional_indices: usize) {
+        self.positions.reserve(additional_verts);
+        self.normals.reserve(additional_verts);
+        self.colors.reserve(additional_verts);
+        self.curvatures.reserve(additional_verts);
+        self.material_ids.reserve(additional_verts);
+        self.indices.reserve(additional_indices);
+    }
+
     /// Appends another mesh into `self`, rebasing triangle indices.
     pub fn append(&mut self, other: &Mesh) {
-        let base = self.positions.len() as u32;
+        let orig_len = self.positions.len();
+        let new_len = orig_len
+            .checked_add(other.positions.len())
+            .expect("Mesh::append vertex count overflow");
+        assert!(
+            new_len <= u32::MAX as usize,
+            "Mesh::append exceeds u32::MAX vertices ({new_len})"
+        );
+        let base = orig_len as u32;
+
+        // Normalize existing attribute buffers to match `orig_len` before extending
+        self.normals.resize(orig_len, [0.0, 0.0, 1.0]);
+        self.colors.resize(orig_len, [186, 192, 198]);
+        self.curvatures.resize(orig_len, 0.0);
+        self.material_ids.resize(orig_len, 0);
+
         self.positions.extend_from_slice(&other.positions);
-        self.normals.extend_from_slice(&other.normals);
-        self.colors.extend_from_slice(&other.colors);
+        if other.normals.len() == other.positions.len() {
+            self.normals.extend_from_slice(&other.normals);
+        } else {
+            self.normals.resize(new_len, [0.0, 0.0, 1.0]);
+        }
+        if other.colors.len() == other.positions.len() {
+            self.colors.extend_from_slice(&other.colors);
+        } else {
+            self.colors.resize(new_len, [186, 192, 198]);
+        }
         if other.curvatures.len() == other.positions.len() {
             self.curvatures.extend_from_slice(&other.curvatures);
         } else {
-            self.curvatures.resize(self.positions.len(), 0.0);
+            self.curvatures.resize(new_len, 0.0);
         }
         if other.material_ids.len() == other.positions.len() {
             self.material_ids.extend_from_slice(&other.material_ids);
         } else {
-            self.material_ids.resize(self.positions.len(), 0);
+            self.material_ids.resize(new_len, 0);
         }
         self.indices.reserve(other.indices.len());
         for &idx in &other.indices {
-            self.indices.push(base + idx);
+            let rebased = base
+                .checked_add(idx)
+                .expect("Mesh::append u32 index overflow");
+            self.indices.push(rebased);
         }
     }
 
-    /// Computes axis-aligned bounding box `[min, max]`.
+    /// Computes axis-aligned bounding box `[min, max]`, skipping non-finite coordinates.
     pub fn compute_aabb(&self) -> ([f32; 3], [f32; 3]) {
         if self.positions.is_empty() {
             return ([0.0; 3], [0.0; 3]);
         }
         let mut min_v = Vec3::splat(f32::INFINITY);
         let mut max_v = Vec3::splat(f32::NEG_INFINITY);
+        let mut any_finite = false;
         for &p in &self.positions {
             let v = Vec3::from_array(p);
+            if !v.is_finite() {
+                continue;
+            }
             min_v = min_v.min(v);
             max_v = max_v.max(v);
+            any_finite = true;
+        }
+        if !any_finite {
+            return ([0.0; 3], [0.0; 3]);
         }
         (min_v.to_array(), max_v.to_array())
     }
@@ -162,7 +208,7 @@ pub struct CompiledScene {
 }
 
 impl CompiledScene {
-    /// Computes global AABB encompassing both mesh vertices and all instance positions.
+    /// Computes global AABB encompassing both mesh vertices and all transformed instanced prototypes.
     pub fn compute_global_aabb(&self) -> ([f32; 3], [f32; 3]) {
         let (mut min_arr, mut max_arr) = self.mesh.compute_aabb();
         if self.mesh.positions.is_empty() && !self.instances.is_empty() {
@@ -171,12 +217,72 @@ impl CompiledScene {
         }
         let mut min_v = Vec3::from_array(min_arr);
         let mut max_v = Vec3::from_array(max_arr);
+
+        let proto_aabbs: Vec<Option<(Vec3, Vec3)>> = self
+            .prototype_slices
+            .iter()
+            .map(|slice| {
+                let start = slice.vertex_offset as usize;
+                let end = start
+                    .saturating_add(slice.vertex_count as usize)
+                    .min(self.mesh.positions.len());
+                if start >= end {
+                    return None;
+                }
+                let mut pmin = Vec3::splat(f32::INFINITY);
+                let mut pmax = Vec3::splat(f32::NEG_INFINITY);
+                let mut any = false;
+                for &p in &self.mesh.positions[start..end] {
+                    let v = Vec3::from_array(p);
+                    if v.is_finite() {
+                        pmin = pmin.min(v);
+                        pmax = pmax.max(v);
+                        any = true;
+                    }
+                }
+                if any {
+                    Some((pmin, pmax))
+                } else {
+                    None
+                }
+            })
+            .collect();
+
         for inst in &self.instances {
             let p = Vec3::from_array(inst.position);
-            min_v = min_v.min(p);
-            max_v = max_v.max(p);
+            let s = Vec3::from_array(inst.scale);
+            if !p.is_finite() || !s.is_finite() {
+                continue;
+            }
+            if let Some(Some((pmin, pmax))) = proto_aabbs.get(inst.prototype_index as usize) {
+                let q = Quat::from_xyzw(
+                    inst.rotation[0],
+                    inst.rotation[1],
+                    inst.rotation[2],
+                    inst.rotation[3],
+                );
+                let q = if q.is_finite() && q.length_squared() > 1e-12 {
+                    q.normalize()
+                } else {
+                    Quat::IDENTITY
+                };
+                for &cx in &[pmin.x, pmax.x] {
+                    for &cy in &[pmin.y, pmax.y] {
+                        for &cz in &[pmin.z, pmax.z] {
+                            let corner = p + q * (Vec3::new(cx, cy, cz) * s);
+                            if corner.is_finite() {
+                                min_v = min_v.min(corner);
+                                max_v = max_v.max(corner);
+                            }
+                        }
+                    }
+                }
+            } else {
+                min_v = min_v.min(p);
+                max_v = max_v.max(p);
+            }
         }
-        if !min_v.is_finite() {
+        if !min_v.is_finite() || !max_v.is_finite() {
             return ([0.0; 3], [0.0; 3]);
         }
         (min_v.to_array(), max_v.to_array())

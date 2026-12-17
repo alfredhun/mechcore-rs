@@ -9,6 +9,8 @@ use glam::{Quat, Vec3};
 use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
 
+const MAX_SCATTER_COUNT: u32 = 200_000;
+
 /// Sampled point along a swept branch centerline used for leaf instancing.
 #[derive(Debug, Clone)]
 pub struct SplineSample {
@@ -51,6 +53,9 @@ pub fn build_spline_tube_sweep(
     color: [u8; 3],
 ) -> (Mesh, Vec<SplineSample>) {
     let n_cp = control_points.len();
+    if n_cp < 2 || radii.len() < n_cp {
+        return (Mesh::new(), Vec::new());
+    }
     let rad_seg = radial_segments.max(3) as usize;
     let sub = subdivisions.max(2) as usize;
 
@@ -193,7 +198,12 @@ pub fn build_leaf_prototype(
     length_segments: u32,
     color: [u8; 3],
 ) -> Mesh {
-    let segs = length_segments.max(3) as usize;
+    let min_serr_segs = if serration_freq > 0.0 && serration_freq.is_finite() {
+        (serration_freq * 2.5).ceil().clamp(0.0, 1024.0) as u32
+    } else {
+        0
+    };
+    let segs = length_segments.max(3).max(min_serr_segs) as usize;
     let fold_rad = fold_angle_deg.to_radians();
     let curl_rad = curl_deg.to_radians();
 
@@ -358,18 +368,20 @@ pub fn generate_procedural_scatter(
         return Err("InstancedScatter branch pool is empty for given t_min/t_max".to_string());
     }
 
+    let count = scatter.count.min(MAX_SCATTER_COUNT);
     let mut rng = SplitMix64::new(scatter.seed);
-    let mut instances = Vec::with_capacity(scatter.count as usize);
+    let mut instances = Vec::with_capacity(count as usize);
     let golden_angle: f32 = 2.399_963_2; // ~137.508 deg phyllotaxis
+    let along_span = scatter.radial_offset.abs() * 0.2;
 
-    for idx in 0..scatter.count {
+    for idx in 0..count {
         let sample = pool[(rng.next_u64() as usize) % pool.len()];
         let az = (idx as f32) * golden_angle + rng.range_f32(-0.35, 0.35);
         let (sin_a, cos_a) = az.sin_cos();
         let radial_dir = (sample.normal * cos_a + sample.binormal * sin_a).normalize_or_zero();
 
         let dist = sample.radius + rng.range_f32(0.0, scatter.radial_offset);
-        let along_jitter = rng.range_f32(-2.5, 2.5);
+        let along_jitter = rng.range_f32(-along_span, along_span);
         let pos = sample.position + radial_dir * dist + sample.tangent * along_jitter;
 
         // Orient leaf +X outward along canopy direction with natural upward/outward tilt

@@ -1,0 +1,49 @@
+{
+  "name": "mechcore-3d",
+  "version": "1.5.7",
+  "description": "Zero-compile WebAssembly industrial 3D CAD/Assembly compiler, CLI, and stdio MCP server (MechCore-RS)",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "main": "./src/index.mjs",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.mjs"
+    },
+    "./edge": {
+      "types": "./src/edge.d.ts",
+      "import": "./src/edge.mjs"
+    },
+    "./mechcore.wasm": "./pkg-edge/mechcore_wasm_bg.wasm"
+  },
+  "bin": {
+    "mechcore": "./bin/mechcore.mjs",
+    "mechcore-mcp": "./bin/mechcore-mcp.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "pkg",
+    "pkg-edge",
+    "README.md"
+  ],
+  "keywords": [
+    "cad",
+    "3d",
+    "wasm",
+    "mcp",
+    "mechcore",
+    "mechscript",
+    "step",
+    "3mf",
+    "stl",
+    "glb",
+    "svg",
+    "urdf",
+    "dfm"
+  ]
+}
